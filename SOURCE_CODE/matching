@@ -173,22 +173,3 @@ def find_matches(query_post, candidates, top_k=10, min_score=MIN_SCORE):
             results.append({"post": c, **r})
     results.sort(key=lambda x: x["score"], reverse=True)
     return results[:top_k]
-
-
-# ---------------------------------------------------------------- Chạy thử: python matching.py
-if __name__ == "__main__":
-    lost = {"id": 1, "type": "lost", "category": "bình nước", "name": "Bình nước giữ nhiệt",
-            "description": "Có dán sticker mèo", "color": "xanh dương",
-            "location": "Thư viện", "time": "2026-12-01 10:00"}
-    posts = [
-        {"id": 2, "type": "found", "category": "bình nước", "name": "Bình giữ nhiệt",
-         "description": "dán hình mèo", "color": "xanh biển", "location": "thư viện",
-         "time": "2026-12-01 15:00"},
-        {"id": 3, "type": "found", "category": "ví", "name": "Ví da", "description": "",
-         "color": "đen", "location": "Căn tin", "time": "2026-12-01 12:00"},
-        {"id": 4, "type": "found", "category": "bình nước", "name": "Bình nước nhựa",
-         "description": "", "color": "đỏ", "location": "Sân bóng", "time": "2026-11-20 08:00"},
-    ]
-    for m in find_matches(lost, posts):
-        print(f"#{m['post']['id']} {m['post']['name']}: {m['score']:.0%} - {m['reason']}")
-        print("   ", m["breakdown"])
