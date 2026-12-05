@@ -3,7 +3,6 @@ import os
 from datetime import datetime, date
 
 from database import create_table, add_item, get_items, search_items
-from image_upload import save_uploaded_image
 
 # ==============================
 # 1. CONFIGURATION
@@ -32,8 +31,16 @@ create_table()
 def save_item(item_type, item_name, description,
               location, item_date, contact, uploaded_file):
 
-    # Lưu ảnh bằng module image_upload.py
-    image_path = save_uploaded_image(uploaded_file) if uploaded_file is not None else ""
+    image_path = ""
+
+    if uploaded_file is not None:
+        filename = datetime.now().strftime("%Y%m%d%H%M%S%f")
+        extension = os.path.splitext(uploaded_file.name)[1]
+
+        image_path = f"images/{filename}{extension}"
+
+        with open(image_path, "wb") as file:
+            file.write(uploaded_file.getbuffer())
 
     # Gọi hàm add_item() từ database.py để lưu dữ liệu
     return add_item(
