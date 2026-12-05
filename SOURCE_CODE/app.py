@@ -1,7 +1,11 @@
 import streamlit as st
-import sqlite3
 import os
 from datetime import datetime, date
+
+from database import create_table, add_item, get_items, search_items
+from image_upload import save_uploaded_image
+from ai_model import get_image_embedding
+from matching import find_matches
 
 # ==============================
 # 1. CONFIGURATION
@@ -19,31 +23,36 @@ st.set_page_config(
 
 os.makedirs("images", exist_ok=True)
 
-def connect_db():
-    return sqlite3.connect("lostmatch.db")
-
-def create_table():
-    conn = connect_db()
-    cursor = conn.cursor()
-
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS items (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            item_type TEXT,
-            item_name TEXT,
-            description TEXT,
-            location TEXT,
-            item_date TEXT,
-            contact TEXT,
-            image_path TEXT,
-            created_at TEXT
-        )
-    """)
-
-    conn.commit()
-    conn.close()
-
+# Khởi tạo bảng bằng module database.py
 create_table()
+
+
+@st.cache_data(show_spinner=False)
+def _cached_image_embedding(image_path, modified_at):
+    """Tạo embedding ảnh một lần và dùng lại trong phiên Streamlit."""
+    return get_image_embedding(image_path)
+
+
+def _to_matching_post(item):
+    """Chuyển một dòng SQLite thành cấu trúc mà matching.py sử dụng."""
+    image_embedding = None
+    image_path = item[7]
+
+    if image_path and os.path.exists(image_path):
+        image_embedding = _cached_image_embedding(
+            image_path,
+            os.path.getmtime(image_path)
+        )
+
+    return {
+        "id": item[0],
+        "type": "lost" if item[1] == "Mất đồ" else "found",
+        "name": item[2],
+        "description": item[3],
+        "location": item[4],
+        "time": item[5],
+        "image_embedding": image_embedding,
+    }
 
 
 # ==============================
@@ -56,63 +65,28 @@ def save_item(item_type, item_name, description,
     image_path = ""
 
     if uploaded_file is not None:
-        filename = datetime.now().strftime("%Y%m%d%H%M%S%f")
-        extension = os.path.splitext(uploaded_file.name)[1]
-
-        image_path = f"images/{filename}{extension}"
-
-        with open(image_path, "wb") as file:
-            file.write(uploaded_file.getbuffer())
-
-    conn = connect_db()
-    cursor = conn.cursor()
-
-    cursor.execute("""
-        INSERT INTO items (
-            item_type, item_name, description,
-            location, item_date, contact,
-            image_path, created_at
+        image_info = save_uploaded_image(
+            uploaded_file,
+            upload_dir="images"
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    """, (
-        item_type,
-        item_name,
-        description,
-        location,
-        str(item_date),
-        contact,
-        image_path,
-        datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    ))
+        image_path = image_info["image_path"]
 
-    conn.commit()
-    conn.close()
-
-
-# ==============================
-# 4. GET ITEMS
-# ==============================
-
-def get_items(item_type=None):
-    conn = connect_db()
-    cursor = conn.cursor()
-
-    if item_type:
-        cursor.execute("""
-            SELECT * FROM items
-            WHERE item_type = ?
-            ORDER BY id DESC
-        """, (item_type,))
-    else:
-        cursor.execute("""
-            SELECT * FROM items
-            ORDER BY id DESC
-        """)
-
-    items = cursor.fetchall()
-    conn.close()
-
-    return items
+    # Lưu đường dẫn ảnh cùng thông tin đồ vật vào database.
+    try:
+        return add_item(
+            item_type,
+            item_name,
+            description,
+            location,
+            item_date,
+            contact,
+            image_path
+        )
+    except Exception:
+        # Nếu không lưu được dữ liệu, xóa ảnh vừa tạo để tránh file mồ côi.
+        if image_path and os.path.exists(image_path):
+            os.remove(image_path)
+        raise
 
 
 # ==============================
@@ -159,6 +133,11 @@ div.stButton > button:hover {
 st.sidebar.title("🔍 LOSTMATCH AI")
 st.sidebar.caption("Campus Lost & Found System")
 
+def _set_page(target):
+    """Update the sidebar radio selection before Streamlit reruns the app."""
+    st.session_state["page"] = target
+
+
 page = st.sidebar.radio(
     "MENU",
     [
@@ -167,7 +146,8 @@ page = st.sidebar.radio(
         "Báo mất đồ",
         "Báo nhặt được",
         "AI Matching"
-    ]
+    ],
+    key="page"
 )
 
 st.sidebar.divider()
@@ -212,16 +192,22 @@ if page == "Trang chủ":
     with col1:
         st.info("### 🔎 Bạn bị mất đồ?")
         st.write("Đăng thông tin món đồ bạn đang tìm kiếm.")
-        if st.button("Báo mất đồ", key="home_lost"):
-            st.session_state["page"] = "Báo mất đồ"
-            st.rerun()
+        st.button(
+            "Báo mất đồ",
+            key="home_lost",
+            on_click=_set_page,
+            args=("Báo mất đồ",)
+        )
 
     with col2:
         st.success("### 📦 Bạn nhặt được đồ?")
         st.write("Đăng tin để giúp chủ nhân tìm lại đồ vật.")
-        if st.button("Báo nhặt được", key="home_found"):
-            st.session_state["page"] = "Báo nhặt được"
-            st.rerun()
+        st.button(
+            "Báo nhặt được",
+            key="home_found",
+            on_click=_set_page,
+            args=("Báo nhặt được",)
+        )
 
     st.divider()
 
@@ -274,7 +260,7 @@ elif page == "Báo mất đồ":
 
         uploaded_file = st.file_uploader(
             "Tải ảnh đồ vật",
-            type=["png", "jpg", "jpeg"]
+            type=["png", "jpg", "jpeg", "webp"]
         )
 
         submitted = st.form_submit_button("Đăng tin mất đồ")
@@ -285,18 +271,20 @@ elif page == "Báo mất đồ":
                 st.error("Vui lòng điền đầy đủ các thông tin bắt buộc!")
 
             else:
-                save_item(
-                    "Mất đồ",
-                    item_name,
-                    description,
-                    location,
-                    item_date,
-                    contact,
-                    uploaded_file
-                )
-
-                st.success("Đăng tin mất đồ thành công!")
-                st.rerun()
+                try:
+                    save_item(
+                        "Mất đồ",
+                        item_name,
+                        description,
+                        location,
+                        item_date,
+                        contact,
+                        uploaded_file
+                    )
+                    st.success("Đăng tin mất đồ thành công!")
+                    st.rerun()
+                except (ValueError, OSError) as error:
+                    st.error(f"Không thể lưu tin đăng hoặc hình ảnh: {error}")
 
 
 # ==============================
@@ -336,7 +324,7 @@ elif page == "Báo nhặt được":
 
         uploaded_file = st.file_uploader(
             "Tải ảnh đồ vật",
-            type=["png", "jpg", "jpeg"]
+            type=["png", "jpg", "jpeg", "webp"]
         )
 
         submitted = st.form_submit_button("Đăng tin nhặt được")
@@ -347,18 +335,20 @@ elif page == "Báo nhặt được":
                 st.error("Vui lòng điền đầy đủ các thông tin bắt buộc!")
 
             else:
-                save_item(
-                    "Nhặt được",
-                    item_name,
-                    description,
-                    location,
-                    item_date,
-                    contact,
-                    uploaded_file
-                )
-
-                st.success("Đăng tin nhặt được thành công!")
-                st.rerun()
+                try:
+                    save_item(
+                        "Nhặt được",
+                        item_name,
+                        description,
+                        location,
+                        item_date,
+                        contact,
+                        uploaded_file
+                    )
+                    st.success("Đăng tin nhặt được thành công!")
+                    st.rerun()
+                except (ValueError, OSError) as error:
+                    st.error(f"Không thể lưu tin đăng hoặc hình ảnh: {error}")
 
 
 # ==============================
@@ -379,17 +369,9 @@ elif page == "Tìm đồ thất lạc":
         ["Tất cả", "Mất đồ", "Nhặt được"]
     )
 
-    if filter_type == "Tất cả":
-        items = get_items()
-    else:
-        items = get_items(filter_type)
-
-    if search:
-        items = [
-            item for item in items
-            if search.lower() in item[2].lower()
-            or search.lower() in item[3].lower()
-        ]
+    # Dùng search_items() từ database.py để tìm kiếm tiếng Việt
+    item_type = None if filter_type == "Tất cả" else filter_type
+    items = search_items(search, item_type)
 
     if not items:
         st.warning("Chưa tìm thấy tin đăng phù hợp.")
@@ -402,8 +384,8 @@ elif page == "Tìm đồ thất lạc":
                 col1, col2 = st.columns([1, 2])
 
                 with col1:
-                    if item[8] and os.path.exists(item[8]):
-                        st.image(item[8], use_container_width=True)
+                    if item[7] and os.path.exists(item[7]):
+                        st.image(item[7], use_container_width=True)
                     else:
                         st.write("📷 Chưa có hình ảnh")
 
@@ -429,35 +411,98 @@ elif page == "AI Matching":
 
     st.title("🤖 AI MATCHING")
 
-    st.write("""
-    Hệ thống AI sẽ phân tích và so sánh các thông tin
-    về đồ vật bị mất và đồ vật được nhặt.
-
-    Các tiêu chí dự kiến bao gồm:
-
-    - Độ tương đồng hình ảnh.
-    - Màu sắc và đặc điểm đồ vật.
-    - Tên và mô tả đồ vật.
-    - Địa điểm và thời gian.
-    """)
-
-    st.info(
-        "Chức năng này sẽ được kết nối với mô hình AI "
-        "và thuật toán Matching do các thành viên khác phát triển."
+    st.write(
+        "Chọn một tin báo mất hoặc báo nhặt được. "
+        "Hệ thống sẽ tìm các tin thuộc nhóm đối lập có khả năng trùng khớp."
     )
 
-    if st.button("Xem dữ liệu hiện có"):
-        items = get_items()
+    all_items = get_items()
+    lost_items = [item for item in all_items if item[1] == "Mất đồ"]
+    found_items = [item for item in all_items if item[1] == "Nhặt được"]
 
-        st.write(f"Tổng số tin đăng: {len(items)}")
+    if not lost_items or not found_items:
+        st.info(
+            "Cần có ít nhất một tin báo mất và một tin báo nhặt được "
+            "thì hệ thống mới có thể tìm kết quả đối chiếu."
+        )
+    else:
+        selectable_items = lost_items + found_items
+        labels = {
+            f"#{item[0]} · {item[2]} · {item[1]} · {item[5]}": item
+            for item in selectable_items
+        }
 
-        for item in items:
-            st.write(
-                f"- {item[2]} | {item[1]} | {item[4]}"
+        selected_label = st.selectbox(
+            "Chọn tin đăng cần tìm đối chiếu",
+            list(labels.keys())
+        )
+
+        if st.button("🔍 Tìm tin có khả năng trùng khớp", key="run_ai_matching"):
+            selected_item = labels[selected_label]
+            opposite_items = (
+                found_items if selected_item[1] == "Mất đồ" else lost_items
             )
 
+            try:
+                with st.spinner(
+                    "Đang phân tích hình ảnh và so sánh thông tin..."
+                ):
+                    query_post = _to_matching_post(selected_item)
+                    candidates = [
+                        _to_matching_post(item)
+                        for item in opposite_items
+                    ]
+                    matches = find_matches(query_post, candidates)
 
-# ==============================
+                if not matches:
+                    st.warning(
+                        "Chưa tìm thấy tin đăng đủ mức độ tương đồng. "
+                        "Bạn có thể kiểm tra lại mô tả hoặc hình ảnh."
+                    )
+                else:
+                    st.success(f"Tìm thấy {len(matches)} kết quả có khả năng phù hợp.")
+
+                    for index, result in enumerate(matches, start=1):
+                        matched_item = result["post"]
+                        score_percent = round(result["score"] * 100)
+
+                        with st.container(border=True):
+                            st.subheader(f"{index}. {matched_item['name']}")
+                            st.metric(
+                                "Điểm tương đồng tham khảo",
+                                f"{score_percent}%"
+                            )
+                            st.write(
+                                "**Loại tin:**",
+                                "Báo mất đồ" if matched_item["type"] == "lost"
+                                else "Báo nhặt được"
+                            )
+                            st.write("**Mô tả:**", matched_item["description"])
+                            st.write("**Địa điểm:**", matched_item["location"])
+                            st.write("**Ngày:**", matched_item["time"])
+                            st.write("**Lý do gợi ý:**", result["reason"])
+
+                            matched_row = next(
+                                item for item in opposite_items
+                                if item[0] == matched_item["id"]
+                            )
+                            matched_image = matched_row[7]
+                            if matched_image and os.path.exists(matched_image):
+                                st.image(
+                                    matched_image,
+                                    caption="Ảnh trong tin đăng",
+                                    width=220
+                                )
+
+                            st.caption(
+                                "Điểm số chỉ là gợi ý tự động, "
+                                "không xác nhận chắc chắn hai tin nói về cùng một món đồ."
+                            )
+
+            except Exception as error:
+                st.error(f"Không thể thực hiện AI Matching: {error}")
+
+
 # 12. FOOTER
 # ==============================
 
