@@ -106,7 +106,8 @@ page = st.sidebar.radio(
         "Báo mất đồ",
         "Báo nhặt được",
         "AI Matching"
-    ]
+    ],
+    key="page"
 )
 
 st.sidebar.divider()
@@ -337,8 +338,8 @@ elif page == "Tìm đồ thất lạc":
                 col1, col2 = st.columns([1, 2])
 
                 with col1:
-                    if item[8] and os.path.exists(item[8]):
-                        st.image(item[8], use_container_width=True)
+                    if item[7] and os.path.exists(item[7]):
+                        st.image(item[7], use_container_width=True)
                     else:
                         st.write("📷 Chưa có hình ảnh")
 
