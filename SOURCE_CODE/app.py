@@ -98,6 +98,11 @@ div.stButton > button:hover {
 st.sidebar.title("🔍 LOSTMATCH AI")
 st.sidebar.caption("Campus Lost & Found System")
 
+def _set_page(target):
+    """Update the sidebar radio selection before Streamlit reruns the app."""
+    st.session_state["page"] = target
+
+
 page = st.sidebar.radio(
     "MENU",
     [
@@ -152,16 +157,22 @@ if page == "Trang chủ":
     with col1:
         st.info("### 🔎 Bạn bị mất đồ?")
         st.write("Đăng thông tin món đồ bạn đang tìm kiếm.")
-        if st.button("Báo mất đồ", key="home_lost"):
-            st.session_state["page"] = "Báo mất đồ"
-            st.rerun()
+        st.button(
+            "Báo mất đồ",
+            key="home_lost",
+            on_click=_set_page,
+            args=("Báo mất đồ",)
+        )
 
     with col2:
         st.success("### 📦 Bạn nhặt được đồ?")
         st.write("Đăng tin để giúp chủ nhân tìm lại đồ vật.")
-        if st.button("Báo nhặt được", key="home_found"):
-            st.session_state["page"] = "Báo nhặt được"
-            st.rerun()
+        st.button(
+            "Báo nhặt được",
+            key="home_found",
+            on_click=_set_page,
+            args=("Báo nhặt được",)
+        )
 
     st.divider()
 
