@@ -6,6 +6,8 @@ from database import create_table, add_item, get_items, search_items
 from image_upload import save_uploaded_image
 from ai_model import get_image_embedding
 from matching import find_matches
+from admin import show_admin_page
+from moderation import check_text
 
 # ==============================
 # 1. CONFIGURATION
@@ -60,7 +62,8 @@ def _to_matching_post(item):
 # ==============================
 
 def save_item(item_type, item_name, description,
-              location, item_date, contact, uploaded_file):
+              location, item_date, contact,
+              uploaded_file, school=""):
 
     image_path = ""
 
@@ -80,14 +83,14 @@ def save_item(item_type, item_name, description,
             location,
             item_date,
             contact,
-            image_path
+            image_path,
+            school
         )
     except Exception:
-        # Nếu không lưu được dữ liệu, xóa ảnh vừa tạo để tránh file mồ côi.
+        # Nếu không lưu được dữ liệu, xóa ảnh vừa tạo.
         if image_path and os.path.exists(image_path):
             os.remove(image_path)
         raise
-
 
 # ==============================
 # 5. CUSTOM CSS
@@ -175,7 +178,8 @@ page = st.sidebar.radio(
         "Tìm đồ thất lạc",
         "Báo mất đồ",
         "Báo nhặt được",
-        "AI Matching"
+        "AI Matching",
+        "Admin"
     ],
     key="page"
 )
@@ -186,8 +190,6 @@ st.sidebar.info(
     "tìm kiếm và kết nối đồ vật thất lạc "
     "trong phạm vi trường học."
 )
-
-
 # ==============================
 # 7. HOME PAGE
 # ==============================
@@ -264,6 +266,18 @@ elif page == "Báo mất đồ":
     st.write("Điền thông tin bên dưới để đăng tin tìm đồ thất lạc.")
 
     with st.form("lost_form"):
+                school = st.selectbox(
+            "Trường học *",
+            [
+                "HCMUS",
+                "HCMUT",
+                "UIT",
+                "UEH",
+                "HCMUE",
+                "Khác"
+            ],
+            key="lost_school"
+        )
 
         item_name = st.text_input("Tên đồ vật *")
 
@@ -303,13 +317,14 @@ elif page == "Báo mất đồ":
             else:
                 try:
                     save_item(
-                        "Mất đồ",
-                        item_name,
-                        description,
-                        location,
-                        item_date,
-                        contact,
-                        uploaded_file
+                    "Mất đồ",
+                    item_name,
+                    description,
+                    location,
+                    item_date,
+                    contact,
+                    uploaded_file,
+                    school
                     )
                     st.success("Đăng tin mất đồ thành công!")
                     st.rerun()
@@ -328,6 +343,18 @@ elif page == "Báo nhặt được":
     st.write("Hãy chia sẻ thông tin món đồ bạn đã nhặt được.")
 
     with st.form("found_form"):
+                school = st.selectbox(
+            "Trường học *",
+            [
+                "HCMUS",
+                "HCMUT",
+                "UIT",
+                "UEH",
+                "HCMUE",
+                "Khác"
+            ],
+            key="found_school"
+        )
 
         item_name = st.text_input("Tên đồ vật *")
 
@@ -367,14 +394,15 @@ elif page == "Báo nhặt được":
             else:
                 try:
                     save_item(
-                        "Nhặt được",
-                        item_name,
-                        description,
-                        location,
-                        item_date,
-                        contact,
-                        uploaded_file
-                    )
+                    "Nhặt được",
+                     item_name,
+                     description,
+                     location,
+                     item_date,
+                     contact,
+                     uploaded_file,
+                     school
+)
                     st.success("Đăng tin nhặt được thành công!")
                     st.rerun()
                 except (ValueError, OSError) as error:
@@ -531,6 +559,8 @@ elif page == "AI Matching":
 
             except Exception as error:
                 st.error(f"Không thể thực hiện AI Matching: {error}")
+elif page == "Admin":
+show_admin_page()
 
 
 # 12. FOOTER
