@@ -60,35 +60,43 @@ def create_table():
     with db_connection() as conn:
 
         conn.execute("""
-            CREATE TABLE IF NOT EXISTS items (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                item_type TEXT,
-                item_name TEXT,
-                description TEXT,
-                location TEXT,
-                item_date TEXT,
-                contact TEXT,
-                image_path TEXT,
-                created_at TEXT,
-                school TEXT NOT NULL DEFAULT ''
-            )
-        """)
-        
-        # Kiểm tra và bổ sung cột school nếu database đã tồn tại
-        columns = [
-            row[1]
-            for row in conn.execute(
-                "PRAGMA table_info(items)"
-            ).fetchall()
-        ]
+    CREATE TABLE IF NOT EXISTS items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        item_type TEXT,
+        item_name TEXT,
+        description TEXT,
+        location TEXT,
+        item_date TEXT,
+        contact TEXT,
+        image_path TEXT,
+        created_at TEXT,
+        school TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'pending',
+        moderation_reason TEXT DEFAULT '',
+        report_count INTEGER DEFAULT 0
+    )
+""")
 
-        if "school" not in columns:
-            conn.execute("""
-                ALTER TABLE items
-                ADD COLUMN school TEXT NOT NULL DEFAULT ''
-            """)
+# Kiểm tra và bổ sung các cột nếu database đã tồn tại
+columns = [
+    row[1]
+    for row in conn.execute(
+        "PRAGMA table_info(items)"
+    ).fetchall()
+]
 
+new_columns = {
+    "school": "TEXT NOT NULL DEFAULT ''",
+    "status": "TEXT NOT NULL DEFAULT 'pending'",
+    "moderation_reason": "TEXT DEFAULT ''",
+    "report_count": "INTEGER DEFAULT 0"
+}
 
+for column, definition in new_columns.items():
+    if column not in columns:
+        conn.execute(
+            f"ALTER TABLE items ADD COLUMN {column} {definition}"
+        )
 
 # =====================================
 # 4. ADD NEW ITEM
@@ -128,9 +136,11 @@ def add_item(item_type, item_name, description,
                 contact,
                 image_path,
                 created_at,
-                school
+                school,
+                status,
+                moderation_reason
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             item_type,
             item_name.strip(),
@@ -140,18 +150,18 @@ def add_item(item_type, item_name, description,
             contact.strip(),
             str(image_path or ""),
             datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            str(school or "").strip()
+            str(school or "").strip(),
+            "pending",
+            ""
         ))
 
         return cursor.lastrowid
-
 
 # =====================================
 # 5. GET ALL ITEMS
 # =====================================
 
-
-def get_items(item_type=None, school=None):
+def get_items(item_type=None, school=None, status="approved"):
 
     with db_connection() as conn:
 
@@ -166,12 +176,15 @@ def get_items(item_type=None, school=None):
             sql += " AND school = ?"
             params.append(school)
 
+        if status is not None:
+            sql += " AND status = ?"
+            params.append(status)
+
         sql += " ORDER BY id DESC"
 
         cursor = conn.execute(sql, params)
 
         return cursor.fetchall()
-
 
 # =====================================
 # 6. GET ITEM BY ID
@@ -203,7 +216,7 @@ def _normalize_search_text(value):
 
 
 
-def search_items(keyword="", item_type=None, school=None):
+def search_items(keyword="", item_type=None, school=None, status="approved"):
     sql = "SELECT * FROM items WHERE 1=1"
     params = []
 
@@ -214,6 +227,10 @@ def search_items(keyword="", item_type=None, school=None):
     if school:
         sql += " AND school = ?"
         params.append(school)
+
+    if status is not None:
+        sql += " AND status = ?"
+        params.append(status)
 
     sql += " ORDER BY id DESC"
 
@@ -236,7 +253,6 @@ def search_items(keyword="", item_type=None, school=None):
             matched_items.append(item)
 
     return matched_items
-
 # =====================================
 # 8. UPDATE ITEM
 # =====================================
@@ -331,6 +347,29 @@ def delete_item(item_id):
             DELETE FROM items
             WHERE id = ?
         """, (item_id,))
+
+        return cursor.rowcount > 0
+
+        
+def update_item_status(item_id, status, moderation_reason=""):
+
+    valid_statuses = ("pending", "approved", "rejected")
+
+    if status not in valid_statuses:
+        raise ValueError("Trạng thái không hợp lệ.")
+
+    with db_connection() as conn:
+
+        cursor = conn.execute("""
+            UPDATE items
+            SET status = ?,
+                moderation_reason = ?
+            WHERE id = ?
+        """, (
+            status,
+            moderation_reason,
+            item_id
+        ))
 
         return cursor.rowcount > 0
 
