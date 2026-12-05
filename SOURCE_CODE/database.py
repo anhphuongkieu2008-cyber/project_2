@@ -69,9 +69,25 @@ def create_table():
                 item_date TEXT,
                 contact TEXT,
                 image_path TEXT,
-                created_at TEXT
+                created_at TEXT,
+                school TEXT NOT NULL DEFAULT ''
             )
         """)
+        
+        # Kiểm tra và bổ sung cột school nếu database đã tồn tại
+        columns = [
+            row[1]
+            for row in conn.execute(
+                "PRAGMA table_info(items)"
+            ).fetchall()
+        ]
+
+        if "school" not in columns:
+            conn.execute("""
+                ALTER TABLE items
+                ADD COLUMN school TEXT NOT NULL DEFAULT ''
+            """)
+
 
 
 # =====================================
@@ -80,7 +96,7 @@ def create_table():
 
 def add_item(item_type, item_name, description,
              location, item_date, contact,
-             image_path=""):
+             image_path="", school=""):
 
     if item_type not in VALID_ITEM_TYPES:
         raise ValueError(
@@ -111,9 +127,10 @@ def add_item(item_type, item_name, description,
                 item_date,
                 contact,
                 image_path,
-                created_at
+                created_at,
+                school
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             item_type,
             item_name.strip(),
@@ -122,7 +139,8 @@ def add_item(item_type, item_name, description,
             str(item_date),
             contact.strip(),
             str(image_path or ""),
-            datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            str(school or "").strip()
         ))
 
         return cursor.lastrowid
@@ -132,26 +150,25 @@ def add_item(item_type, item_name, description,
 # 5. GET ALL ITEMS
 # =====================================
 
-def get_items(item_type=None):
+
+def get_items(item_type=None, school=None):
 
     with db_connection() as conn:
 
-        if item_type is None:
+        sql = "SELECT * FROM items WHERE 1=1"
+        params = []
 
-            cursor = conn.execute("""
-                SELECT *
-                FROM items
-                ORDER BY id DESC
-            """)
+        if item_type is not None:
+            sql += " AND item_type = ?"
+            params.append(item_type)
 
-        else:
+        if school:
+            sql += " AND school = ?"
+            params.append(school)
 
-            cursor = conn.execute("""
-                SELECT *
-                FROM items
-                WHERE item_type = ?
-                ORDER BY id DESC
-            """, (item_type,))
+        sql += " ORDER BY id DESC"
+
+        cursor = conn.execute(sql, params)
 
         return cursor.fetchall()
 
@@ -185,18 +202,18 @@ def _normalize_search_text(value):
     return unicodedata.normalize("NFC", str(value or "")).casefold()
 
 
-def search_items(keyword="", item_type=None):
-    """
-    Tìm theo tên hoặc mô tả đồ vật.
-    Dùng casefold() của Python vì LOWER() trong SQLite không xử lý
-    đầy đủ chữ hoa/chữ thường của tiếng Việt có dấu.
-    """
-    sql = "SELECT * FROM items"
+
+def search_items(keyword="", item_type=None, school=None):
+    sql = "SELECT * FROM items WHERE 1=1"
     params = []
 
     if item_type is not None:
-        sql += " WHERE item_type = ?"
+        sql += " AND item_type = ?"
         params.append(item_type)
+
+    if school:
+        sql += " AND school = ?"
+        params.append(school)
 
     sql += " ORDER BY id DESC"
 
@@ -233,7 +250,8 @@ def update_item(
     location=None,
     item_date=None,
     contact=None,
-    image_path=None
+    image_path=None,
+    school=None
 ):
 
     fields = {
@@ -243,7 +261,8 @@ def update_item(
         "location": location,
         "item_date": item_date,
         "contact": contact,
-        "image_path": image_path
+        "image_path": image_path,
+        "school": school
     }
 
     changes = {
