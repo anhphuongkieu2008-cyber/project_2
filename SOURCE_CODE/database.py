@@ -1,0 +1,317 @@
+"""
+LOSTMATCH AI - DATABASE MODULE
+
+Chuc nang:
+1. Ket noi SQLite
+2. Tao bang luu thong tin do vat
+3. Them do vat
+4. Lay danh sach do vat
+5. Tim kiem do vat
+6. Cap nhat thong tin do vat
+7. Xoa do vat
+"""
+
+import sqlite3
+from datetime import datetime
+from contextlib import contextmanager
+
+
+# =====================================
+# 1. DATABASE CONFIGURATION
+# =====================================
+
+DB_NAME = "lostmatch.db"
+
+VALID_ITEM_TYPES = ("Mất đồ", "Nhặt được")
+
+
+# =====================================
+# 2. CONNECT TO DATABASE
+# =====================================
+
+def connect_db():
+    return sqlite3.connect(DB_NAME)
+
+
+@contextmanager
+def db_connection():
+
+    conn = connect_db()
+
+    try:
+        yield conn
+        conn.commit()
+
+    except Exception:
+        conn.rollback()
+        raise
+
+    finally:
+        conn.close()
+
+
+# =====================================
+# 3. CREATE DATABASE TABLE
+# =====================================
+
+def create_table():
+
+    with db_connection() as conn:
+
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                item_type TEXT,
+                item_name TEXT,
+                description TEXT,
+                location TEXT,
+                item_date TEXT,
+                contact TEXT,
+                image_path TEXT,
+                created_at TEXT
+            )
+        """)
+
+
+# =====================================
+# 4. ADD NEW ITEM
+# =====================================
+
+def add_item(item_type, item_name, description,
+             location, item_date, contact,
+             image_path=""):
+
+    if item_type not in VALID_ITEM_TYPES:
+        raise ValueError(
+            "item_type phải là 'Mất đồ' hoặc 'Nhặt được'."
+        )
+
+    if not all(
+        str(value).strip()
+        for value in (
+            item_name,
+            description,
+            location,
+            contact
+        )
+    ):
+        raise ValueError(
+            "Tên, mô tả, địa điểm và liên hệ không được trống."
+        )
+
+    with db_connection() as conn:
+
+        cursor = conn.execute("""
+            INSERT INTO items (
+                item_type,
+                item_name,
+                description,
+                location,
+                item_date,
+                contact,
+                image_path,
+                created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            item_type,
+            item_name.strip(),
+            description.strip(),
+            location.strip(),
+            str(item_date),
+            contact.strip(),
+            str(image_path or ""),
+            datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        ))
+
+        return cursor.lastrowid
+
+
+# =====================================
+# 5. GET ALL ITEMS
+# =====================================
+
+def get_items(item_type=None):
+
+    with db_connection() as conn:
+
+        if item_type is None:
+
+            cursor = conn.execute("""
+                SELECT *
+                FROM items
+                ORDER BY id DESC
+            """)
+
+        else:
+
+            cursor = conn.execute("""
+                SELECT *
+                FROM items
+                WHERE item_type = ?
+                ORDER BY id DESC
+            """, (item_type,))
+
+        return cursor.fetchall()
+
+
+# =====================================
+# 6. GET ITEM BY ID
+# =====================================
+
+def get_item_by_id(item_id):
+
+    with db_connection() as conn:
+
+        cursor = conn.execute("""
+            SELECT *
+            FROM items
+            WHERE id = ?
+        """, (item_id,))
+
+        return cursor.fetchone()
+
+
+# =====================================
+# 7. SEARCH ITEMS
+# =====================================
+
+def search_items(keyword="", item_type=None):
+
+    sql = "SELECT * FROM items WHERE 1 = 1"
+
+    params = []
+
+    if keyword and keyword.strip():
+
+        sql += """
+            AND (
+                LOWER(item_name) LIKE ?
+                OR LOWER(description) LIKE ?
+            )
+        """
+
+        pattern = "%" + keyword.strip().lower() + "%"
+
+        params.extend([pattern, pattern])
+
+    if item_type is not None:
+
+        sql += " AND item_type = ?"
+
+        params.append(item_type)
+
+    sql += " ORDER BY id DESC"
+
+    with db_connection() as conn:
+
+        cursor = conn.execute(sql, params)
+
+        return cursor.fetchall()
+
+
+# =====================================
+# 8. UPDATE ITEM
+# =====================================
+
+def update_item(
+    item_id,
+    *,
+    item_type=None,
+    item_name=None,
+    description=None,
+    location=None,
+    item_date=None,
+    contact=None,
+    image_path=None
+):
+
+    fields = {
+        "item_type": item_type,
+        "item_name": item_name,
+        "description": description,
+        "location": location,
+        "item_date": item_date,
+        "contact": contact,
+        "image_path": image_path
+    }
+
+    changes = {
+        name: value
+        for name, value in fields.items()
+        if value is not None
+    }
+
+    if not changes:
+        return False
+
+    if (
+        "item_type" in changes
+        and changes["item_type"] not in VALID_ITEM_TYPES
+    ):
+        raise ValueError(
+            "item_type phải là 'Mất đồ' hoặc 'Nhặt được'."
+        )
+
+    for name in (
+        "item_name",
+        "description",
+        "location",
+        "contact"
+    ):
+
+        if name in changes:
+            if not str(changes[name]).strip():
+                raise ValueError(
+                    f"{name} không được trống."
+                )
+
+    for name, value in list(changes.items()):
+        changes[name] = str(value)
+
+    assignments = ", ".join(
+        f"{name} = ?"
+        for name in changes
+    )
+
+    sql = f"""
+        UPDATE items
+        SET {assignments}
+        WHERE id = ?
+    """
+
+    with db_connection() as conn:
+
+        cursor = conn.execute(
+            sql,
+            [*changes.values(), item_id]
+        )
+
+        return cursor.rowcount > 0
+
+
+# =====================================
+# 9. DELETE ITEM
+# =====================================
+
+def delete_item(item_id):
+
+    with db_connection() as conn:
+
+        cursor = conn.execute("""
+            DELETE FROM items
+            WHERE id = ?
+        """, (item_id,))
+
+        return cursor.rowcount > 0
+
+
+# =====================================
+# 10. RUN DATABASE INITIALIZATION
+# =====================================
+
+if __name__ == "__main__":
+
+    create_table()
+
+    print("Database đã sẵn sàng:", DB_NAME)
