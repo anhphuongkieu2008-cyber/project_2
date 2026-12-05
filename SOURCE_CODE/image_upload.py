@@ -7,7 +7,6 @@ from typing import Optional, TypedDict
 import streamlit as st
 from PIL import Image, UnidentifiedImageError
 
-
 ALLOWED_EXTENSIONS = {"jpg", "jpeg", "png", "webp"}
 MAX_FILE_SIZE_MB = 10
 
