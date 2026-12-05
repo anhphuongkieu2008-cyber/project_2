@@ -12,6 +12,7 @@ Chuc nang:
 """
 
 import sqlite3
+import unicodedata
 from datetime import datetime
 from contextlib import contextmanager
 
@@ -176,39 +177,48 @@ def get_item_by_id(item_id):
 # 7. SEARCH ITEMS
 # =====================================
 
+def _normalize_search_text(value):
+    """
+    Chuẩn hóa văn bản để tìm kiếm không phân biệt chữ hoa/chữ thường,
+    kể cả với tiếng Việt có dấu.
+    """
+    return unicodedata.normalize("NFC", str(value or "")).casefold()
+
+
 def search_items(keyword="", item_type=None):
-
-    sql = "SELECT * FROM items WHERE 1 = 1"
-
+    """
+    Tìm theo tên hoặc mô tả đồ vật.
+    Dùng casefold() của Python vì LOWER() trong SQLite không xử lý
+    đầy đủ chữ hoa/chữ thường của tiếng Việt có dấu.
+    """
+    sql = "SELECT * FROM items"
     params = []
 
-    if keyword and keyword.strip():
-
-        sql += """
-            AND (
-                LOWER(item_name) LIKE ?
-                OR LOWER(description) LIKE ?
-            )
-        """
-
-        pattern = "%" + keyword.strip().lower() + "%"
-
-        params.extend([pattern, pattern])
-
     if item_type is not None:
-
-        sql += " AND item_type = ?"
-
+        sql += " WHERE item_type = ?"
         params.append(item_type)
 
     sql += " ORDER BY id DESC"
 
     with db_connection() as conn:
-
         cursor = conn.execute(sql, params)
+        items = cursor.fetchall()
 
-        return cursor.fetchall()
+    search_text = _normalize_search_text(keyword.strip())
 
+    if not search_text:
+        return items
+
+    matched_items = []
+
+    for item in items:
+        item_name = _normalize_search_text(item[2])
+        description = _normalize_search_text(item[3])
+
+        if search_text in item_name or search_text in description:
+            matched_items.append(item)
+
+    return matched_items
 
 # =====================================
 # 8. UPDATE ITEM
