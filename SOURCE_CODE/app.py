@@ -1,7 +1,8 @@
 import streamlit as st
-import sqlite3
 import os
 from datetime import datetime, date
+
+from database import create_table, add_item, get_items, search_items
 
 # ==============================
 # 1. CONFIGURATION
@@ -19,30 +20,7 @@ st.set_page_config(
 
 os.makedirs("images", exist_ok=True)
 
-def connect_db():
-    return sqlite3.connect("lostmatch.db")
-
-def create_table():
-    conn = connect_db()
-    cursor = conn.cursor()
-
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS items (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            item_type TEXT,
-            item_name TEXT,
-            description TEXT,
-            location TEXT,
-            item_date TEXT,
-            contact TEXT,
-            image_path TEXT,
-            created_at TEXT
-        )
-    """)
-
-    conn.commit()
-    conn.close()
-
+# Khởi tạo bảng bằng module database.py
 create_table()
 
 
@@ -64,55 +42,16 @@ def save_item(item_type, item_name, description,
         with open(image_path, "wb") as file:
             file.write(uploaded_file.getbuffer())
 
-    conn = connect_db()
-    cursor = conn.cursor()
-
-    cursor.execute("""
-        INSERT INTO items (
-            item_type, item_name, description,
-            location, item_date, contact,
-            image_path, created_at
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    """, (
+    # Gọi hàm add_item() từ database.py để lưu dữ liệu
+    return add_item(
         item_type,
         item_name,
         description,
         location,
-        str(item_date),
+        item_date,
         contact,
-        image_path,
-        datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    ))
-
-    conn.commit()
-    conn.close()
-
-
-# ==============================
-# 4. GET ITEMS
-# ==============================
-
-def get_items(item_type=None):
-    conn = connect_db()
-    cursor = conn.cursor()
-
-    if item_type:
-        cursor.execute("""
-            SELECT * FROM items
-            WHERE item_type = ?
-            ORDER BY id DESC
-        """, (item_type,))
-    else:
-        cursor.execute("""
-            SELECT * FROM items
-            ORDER BY id DESC
-        """)
-
-    items = cursor.fetchall()
-    conn.close()
-
-    return items
+        image_path
+    )
 
 
 # ==============================
@@ -379,17 +318,9 @@ elif page == "Tìm đồ thất lạc":
         ["Tất cả", "Mất đồ", "Nhặt được"]
     )
 
-    if filter_type == "Tất cả":
-        items = get_items()
-    else:
-        items = get_items(filter_type)
-
-    if search:
-        items = [
-            item for item in items
-            if search.lower() in item[2].lower()
-            or search.lower() in item[3].lower()
-        ]
+    # Dùng search_items() từ database.py để tìm kiếm tiếng Việt
+    item_type = None if filter_type == "Tất cả" else filter_type
+    items = search_items(search, item_type)
 
     if not items:
         st.warning("Chưa tìm thấy tin đăng phù hợp.")
