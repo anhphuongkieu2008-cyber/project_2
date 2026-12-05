@@ -130,8 +130,38 @@ div.stButton > button:hover {
 # 6. SIDEBAR MENU
 # ==============================
 
+
 st.sidebar.title("🔍 LOSTMATCH AI")
 st.sidebar.caption("Campus Lost & Found System")
+
+# Chọn trường đại học
+st.sidebar.subheader("🏫 Trường học")
+
+SCHOOL_OPTIONS = [
+    "Đại học Khoa học Tự nhiên - ĐHQG TP.HCM",
+    "Đại học Bách khoa - ĐHQG TP.HCM",
+    "Đại học Công nghệ Thông tin - ĐHQG TP.HCM",
+    "Đại học Kinh tế TP.HCM",
+    "Đại học Sư phạm TP.HCM",
+    "Đại học khác"
+]
+
+selected_school = st.sidebar.selectbox(
+    "Bạn đang học tại trường:",
+    SCHOOL_OPTIONS,
+    key="selected_school"
+)
+
+if selected_school == "Đại học khác":
+    school_name = st.sidebar.text_input(
+        "Nhập tên trường:",
+        key="custom_school"
+    ).strip()
+else:
+    school_name = selected_school
+
+st.sidebar.divider()
+
 
 def _set_page(target):
     """Update the sidebar radio selection before Streamlit reruns the app."""
