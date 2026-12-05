@@ -3,6 +3,7 @@ import os
 from datetime import datetime, date
 
 from database import create_table, add_item, get_items, search_items
+from image_upload import save_uploaded_image
 
 # ==============================
 # 1. CONFIGURATION
@@ -34,24 +35,28 @@ def save_item(item_type, item_name, description,
     image_path = ""
 
     if uploaded_file is not None:
-        filename = datetime.now().strftime("%Y%m%d%H%M%S%f")
-        extension = os.path.splitext(uploaded_file.name)[1]
+        image_info = save_uploaded_image(
+            uploaded_file,
+            upload_dir="images"
+        )
+        image_path = image_info["image_path"]
 
-        image_path = f"images/{filename}{extension}"
-
-        with open(image_path, "wb") as file:
-            file.write(uploaded_file.getbuffer())
-
-    # Gọi hàm add_item() từ database.py để lưu dữ liệu
-    return add_item(
-        item_type,
-        item_name,
-        description,
-        location,
-        item_date,
-        contact,
-        image_path
-    )
+    # Lưu đường dẫn ảnh cùng thông tin đồ vật vào database.
+    try:
+        return add_item(
+            item_type,
+            item_name,
+            description,
+            location,
+            item_date,
+            contact,
+            image_path
+        )
+    except Exception:
+        # Nếu không lưu được dữ liệu, xóa ảnh vừa tạo để tránh file mồ côi.
+        if image_path and os.path.exists(image_path):
+            os.remove(image_path)
+        raise
 
 
 # ==============================
@@ -225,7 +230,7 @@ elif page == "Báo mất đồ":
 
         uploaded_file = st.file_uploader(
             "Tải ảnh đồ vật",
-            type=["png", "jpg", "jpeg"]
+            type=["png", "jpg", "jpeg", "webp"]
         )
 
         submitted = st.form_submit_button("Đăng tin mất đồ")
