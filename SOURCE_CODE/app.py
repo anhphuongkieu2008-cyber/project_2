@@ -324,7 +324,7 @@ elif page == "Báo nhặt được":
 
         uploaded_file = st.file_uploader(
             "Tải ảnh đồ vật",
-            type=["png", "jpg", "jpeg"]
+            type=["png", "jpg", "jpeg", "webp"]
         )
 
         submitted = st.form_submit_button("Đăng tin nhặt được")
