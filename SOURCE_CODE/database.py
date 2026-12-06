@@ -9,13 +9,14 @@ Chuc nang:
 5. Tim kiem do vat
 6. Cap nhat thong tin do vat
 7. Xoa do vat
+8. Bao cao vi pham (reports) va chong spam dang bai
 """
 
 import sqlite3
 import unicodedata
 import hashlib
 import hmac
-from datetime import datetime
+from datetime import datetime, timedelta
 from contextlib import contextmanager
 
 
@@ -26,6 +27,19 @@ from contextlib import contextmanager
 DB_NAME = "lostmatch.db"
 
 VALID_ITEM_TYPES = ("Mất đồ", "Nhặt được")
+
+# Mã trường (lưu trong database) -> tên hiển thị
+SCHOOLS = {
+    "HCMUS": "Đại học Khoa học Tự nhiên - ĐHQG TP.HCM",
+    "HCMUT": "Đại học Bách khoa - ĐHQG TP.HCM",
+    "UIT": "Đại học Công nghệ Thông tin - ĐHQG TP.HCM",
+    "UEH": "Đại học Kinh tế TP.HCM",
+    "HCMUE": "Đại học Sư phạm TP.HCM",
+    "Khác": "Trường khác",
+}
+
+# Bài bị báo cáo từ số lần này trở lên sẽ tự ẩn, chờ Admin duyệt
+REPORT_THRESHOLD = 3
 
 
 # =====================================
@@ -58,7 +72,7 @@ def db_connection():
 # =====================================
 
 def create_table():
-    """Tạo bảng items và tự bổ sung các cột mới cho database cũ."""
+    """Tạo bảng items, reports và tự bổ sung các cột mới cho database cũ."""
     with db_connection() as conn:
         conn.execute("""
             CREATE TABLE IF NOT EXISTS items (
@@ -95,6 +109,16 @@ def create_table():
                 conn.execute(
                     f"ALTER TABLE items ADD COLUMN {column} {definition}"
                 )
+
+        # Bảng lưu từng báo cáo vi phạm
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS reports (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                item_id INTEGER NOT NULL,
+                reason TEXT DEFAULT '',
+                created_at TEXT
+            )
+        """)
 
 
 # =====================================
@@ -162,7 +186,7 @@ def add_item(item_type, item_name, description,
         ))
 
         return cursor.lastrowid
-        
+
 # =====================================
 # 5. GET ALL ITEMS
 # =====================================
@@ -354,7 +378,11 @@ def delete_item(item_id):
             WHERE id = ?
         """, (item_id,))
 
-        return cursor.rowcount > 0
+        deleted = cursor.rowcount > 0
+        if deleted:
+            conn.execute("DELETE FROM reports WHERE item_id = ?", (item_id,))
+
+        return deleted
 
 
 
@@ -377,7 +405,7 @@ def update_item_status(item_id, status, moderation_reason=""):
 
 
 # =====================================
-# 9. OWNER-ONLY POST MANAGEMENT
+# 10. OWNER-ONLY POST MANAGEMENT
 # =====================================
 
 def _hash_owner_token(owner_token):
@@ -426,11 +454,114 @@ def delete_item_by_owner(item_id, owner_token):
             "DELETE FROM items WHERE id = ? AND owner_token_hash = ?",
             (item_id, token_hash)
         )
+        deleted = cursor.rowcount > 0
+        if deleted:
+            conn.execute("DELETE FROM reports WHERE item_id = ?", (item_id,))
+        return deleted
+
+
+# =====================================
+# 11. REPORT VIOLATIONS (BÁO CÁO VI PHẠM)
+# =====================================
+
+def report_item(item_id, reason=""):
+    """
+    Ghi nhận một báo cáo vi phạm cho bài đăng.
+    Nếu bài bị báo cáo từ REPORT_THRESHOLD lần trở lên, bài tự động bị ẩn
+    (chuyển sang 'pending') để Admin kiểm tra.
+
+    Trả về {"report_count": số báo cáo, "hidden": True/False},
+    hoặc None nếu không tìm thấy bài.
+    """
+    with db_connection() as conn:
+        row = conn.execute(
+            "SELECT status FROM items WHERE id = ?", (item_id,)
+        ).fetchone()
+        if row is None:
+            return None
+
+        conn.execute(
+            "INSERT INTO reports (item_id, reason, created_at) VALUES (?, ?, ?)",
+            (item_id, str(reason or "").strip(),
+             datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+        )
+        conn.execute(
+            "UPDATE items SET report_count = COALESCE(report_count, 0) + 1 "
+            "WHERE id = ?",
+            (item_id,)
+        )
+        count = conn.execute(
+            "SELECT report_count FROM items WHERE id = ?", (item_id,)
+        ).fetchone()[0]
+
+        hidden = False
+        if count >= REPORT_THRESHOLD and row[0] == "approved":
+            conn.execute(
+                "UPDATE items SET status = 'pending', moderation_reason = ? "
+                "WHERE id = ?",
+                ("Bị báo cáo vi phạm nhiều lần, chờ Admin kiểm tra.", item_id)
+            )
+            hidden = True
+
+        return {"report_count": count, "hidden": hidden}
+
+
+def get_reports(item_id):
+    """Danh sách báo cáo của một bài: [(lý do, thời gian), ...] mới nhất trước."""
+    with db_connection() as conn:
+        cursor = conn.execute(
+            "SELECT reason, created_at FROM reports "
+            "WHERE item_id = ? ORDER BY id DESC",
+            (item_id,)
+        )
+        return cursor.fetchall()
+
+
+def get_reported_items(status="approved"):
+    """Các bài có ít nhất 1 báo cáo, nhiều báo cáo nhất lên đầu."""
+    sql = "SELECT * FROM items WHERE report_count > 0"
+    params = []
+    if status is not None:
+        sql += " AND status = ?"
+        params.append(status)
+    sql += " ORDER BY report_count DESC, id DESC"
+
+    with db_connection() as conn:
+        return conn.execute(sql, params).fetchall()
+
+
+def dismiss_reports(item_id):
+    """Admin bỏ qua báo cáo: xóa báo cáo, đặt lại số đếm và duyệt bài."""
+    with db_connection() as conn:
+        conn.execute("DELETE FROM reports WHERE item_id = ?", (item_id,))
+        cursor = conn.execute(
+            "UPDATE items SET report_count = 0, status = 'approved', "
+            "moderation_reason = '' WHERE id = ?",
+            (item_id,)
+        )
         return cursor.rowcount > 0
 
 
 # =====================================
-# 10. RUN DATABASE INITIALIZATION
+# 12. ANTI-SPAM: ĐẾM BÀI ĐĂNG GẦN ĐÂY
+# =====================================
+
+def count_recent_posts(contact, minutes=10):
+    """Số bài mà cùng một thông tin liên hệ đã đăng trong N phút gần nhất."""
+    cutoff = (datetime.now() - timedelta(minutes=minutes)).strftime(
+        "%Y-%m-%d %H:%M:%S"
+    )
+    with db_connection() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM items "
+            "WHERE lower(contact) = ? AND created_at >= ?",
+            (str(contact or "").strip().lower(), cutoff)
+        ).fetchone()
+        return row[0]
+
+
+# =====================================
+# 13. RUN DATABASE INITIALIZATION
 # =====================================
 
 if __name__ == "__main__":
