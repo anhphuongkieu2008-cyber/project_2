@@ -295,6 +295,7 @@ elif page == "Báo mất đồ":
             key="lost_school"
         )
 
+       
         item_name = st.text_input("Tên đồ vật *")
 
         description = st.text_area(
@@ -326,32 +327,33 @@ elif page == "Báo mất đồ":
         submitted = st.form_submit_button("Đăng tin mất đồ")
 
         if submitted:
-
             if not item_name or not description or not location or not contact:
                 st.error("Vui lòng điền đầy đủ các thông tin bắt buộc!")
 
             else:
                 try:
-                    
-result = save_item(
-    "Mất đồ",
-    item_name,
-    description,
-    location,
-    item_date,
-    contact,
-    uploaded_file,
-    school
-)
+                    result = save_item(
+                        "Mất đồ",
+                        item_name,
+                        description,
+                        location,
+                        item_date,
+                        contact,
+                        uploaded_file,
+                        school
+                    )
 
-st.success("Đã gửi tin đăng thành công!")
+                    st.success("Đã gửi tin đăng thành công!")
 
-if result["status"] == "pending":
-    st.info("Tin đăng đang chờ Admin kiểm duyệt.")
-else:
-    st.success("Tin đăng đã được duyệt và hiển thị.")
+                    if result["status"] == "pending":
+                        st.info("Tin đăng đang chờ Admin kiểm duyệt.")
+                    else:
+                        st.success("Tin đăng đã được duyệt và hiển thị.")
 
-st.rerun()
+                    st.rerun()
+
+                except (ValueError, OSError) as error:
+                    st.error(f"Không thể đăng tin: {error}")
 
 # ==============================
 # 9. FOUND ITEM FORM
