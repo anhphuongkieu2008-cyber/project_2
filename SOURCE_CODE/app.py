@@ -335,7 +335,7 @@ elif page == "Báo mất đồ":
                     uploaded_file,
                     school
                 )
-                st.success(f"Đã gửi tin đăng thành công! Mã bài đăng: {result["id"]}")
+                st.success("Đã gửi tin đăng thành công! Mã bài đăng: " + str(result["id"]))
                 st.warning("Hãy lưu mã quản lý dưới đây. Mã chỉ hiển thị một lần; người có mã này có thể sửa hoặc xóa bài đăng.")
                 st.code(result["management_code"])
                 if result["status"] == "pending":
@@ -401,12 +401,13 @@ elif page == "Báo nhặt được":
                     uploaded_file,
                     school
                 )
-                st.success("Đã gửi tin đăng thành công!")
+                st.success("Đã gửi tin đăng thành công! Mã bài đăng: " + str(result["id"]))
+                st.warning("Hãy lưu mã quản lý dưới đây. Mã chỉ hiển thị một lần; người có mã này có thể sửa hoặc xóa bài đăng.")
+                st.code(result["management_code"])
                 if result["status"] == "pending":
                     st.info("Tin đăng đang chờ Admin kiểm duyệt.")
                 else:
                     st.success("Tin đăng đã được duyệt và hiển thị.")
-                st.rerun()
             except Exception as error:
                 st.error(f"Không thể đăng tin: {error}")
 
