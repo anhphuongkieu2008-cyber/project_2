@@ -281,21 +281,21 @@ elif page == "Báo mất đồ":
 
     st.write("Điền thông tin bên dưới để đăng tin tìm đồ thất lạc.")
 
-    with st.form("lost_form"):
-                school = st.selectbox(
-            "Trường học *",
-            [
-                "HCMUS",
-                "HCMUT",
-                "UIT",
-                "UEH",
-                "HCMUE",
-                "Khác"
-            ],
-            key="lost_school"
-        )
+            with st.form("lost_form"):
+            school = st.selectbox(
+                "Trường học *",
+                [
+                    "HCMUS",
+                    "HCMUT",
+                    "UIT",
+                    "UEH",
+                    "HCMUE",
+                    "Khác"
+                ],
+                key="lost_school"
+            )
 
-        item_name = st.text_input("Tên đồ vật *")
+            item_name = st.text_input("Tên đồ vật *")
 
         description = st.text_area(
             "Mô tả đặc điểm đồ vật *",
@@ -583,7 +583,7 @@ elif page == "AI Matching":
             except Exception as error:
                 st.error(f"Không thể thực hiện AI Matching: {error}")
 elif page == "Admin":
-show_admin_page()
+    show_admin_page()
 
 
 # 12. FOOTER
