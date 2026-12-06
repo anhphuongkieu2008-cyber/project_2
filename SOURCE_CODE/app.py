@@ -61,9 +61,19 @@ def _to_matching_post(item):
 # 3. SAVE ITEM
 # ==============================
 
+
 def save_item(item_type, item_name, description,
               location, item_date, contact,
               uploaded_file, school=""):
+
+    # Kiểm tra nội dung trước khi lưu
+    moderation_result = check_text(
+        item_name,
+        description
+    )
+
+    status = moderation_result["status"]
+    moderation_reason = moderation_result["reason"]
 
     image_path = ""
 
@@ -74,9 +84,8 @@ def save_item(item_type, item_name, description,
         )
         image_path = image_info["image_path"]
 
-    # Lưu đường dẫn ảnh cùng thông tin đồ vật vào database.
     try:
-        return add_item(
+        item_id = add_item(
             item_type,
             item_name,
             description,
@@ -84,10 +93,17 @@ def save_item(item_type, item_name, description,
             item_date,
             contact,
             image_path,
-            school
+            school,
+            status,
+            moderation_reason
         )
+        return {
+    "id": item_id,
+    "status": status,
+    "reason": moderation_reason
+}
+
     except Exception:
-        # Nếu không lưu được dữ liệu, xóa ảnh vừa tạo.
         if image_path and os.path.exists(image_path):
             os.remove(image_path)
         raise
@@ -316,18 +332,26 @@ elif page == "Báo mất đồ":
 
             else:
                 try:
-                    save_item(
-                    "Mất đồ",
-                    item_name,
-                    description,
-                    location,
-                    item_date,
-                    contact,
-                    uploaded_file,
-                    school
-                    )
-                    st.success("Đăng tin mất đồ thành công!")
-                    st.rerun()
+                    item_id = save_item(
+                              "Mất đồ",
+                               item_name,
+                               description,
+                               location,
+                               item_date,
+                               contact,
+                               uploaded_file,
+                               school
+)
+
+st.success("Đã gửi tin đăng thành công!")
+
+st.info(
+    "Tin đăng đang chờ Admin kiểm duyệt."
+    if check_text(item_name, description)["status"] == "pending"
+    else "Tin đăng đã được duyệt và hiển thị."
+)
+
+st.rerun()
                 except (ValueError, OSError) as error:
                     st.error(f"Không thể lưu tin đăng hoặc hình ảnh: {error}")
 
