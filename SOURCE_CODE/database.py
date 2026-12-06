@@ -102,9 +102,11 @@ for column, definition in new_columns.items():
 # 4. ADD NEW ITEM
 # =====================================
 
+
 def add_item(item_type, item_name, description,
              location, item_date, contact,
-             image_path="", school=""):
+             image_path="", school="",
+             status="pending", moderation_reason=""):
 
     if item_type not in VALID_ITEM_TYPES:
         raise ValueError(
@@ -123,6 +125,9 @@ def add_item(item_type, item_name, description,
         raise ValueError(
             "Tên, mô tả, địa điểm và liên hệ không được trống."
         )
+
+    if status not in ("pending", "approved", "rejected"):
+        raise ValueError("Trạng thái kiểm duyệt không hợp lệ.")
 
     with db_connection() as conn:
 
@@ -151,12 +156,12 @@ def add_item(item_type, item_name, description,
             str(image_path or ""),
             datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             str(school or "").strip(),
-            "pending",
-            ""
+            status,
+            moderation_reason
         ))
 
         return cursor.lastrowid
-
+        
 # =====================================
 # 5. GET ALL ITEMS
 # =====================================
