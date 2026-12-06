@@ -4,7 +4,15 @@ from pathlib import Path
 
 import streamlit as st
 
-from database import delete_item, get_items, update_item_status
+from database import (
+    SCHOOLS,
+    delete_item,
+    dismiss_reports,
+    get_items,
+    get_reported_items,
+    get_reports,
+    update_item_status,
+)
 
 
 def _remove_uploaded_image(image_path):
@@ -27,6 +35,19 @@ def _remove_uploaded_image(image_path):
 
     if candidate.is_file():
         candidate.unlink()
+
+
+def _school_name(code):
+    return SCHOOLS.get(code, code or "Chưa rõ")
+
+
+def _show_reports(item_id):
+    """Hiện danh sách báo cáo vi phạm của một bài đăng."""
+    reports = get_reports(item_id)
+    if reports:
+        st.write("**Các báo cáo vi phạm:**")
+        for reason, created_at in reports:
+            st.write(f"- {created_at}: {reason or 'Không có lý do'}")
 
 
 def show_admin_page():
@@ -68,7 +89,9 @@ def show_admin_page():
             st.session_state["admin_logged_in"] = False
             st.rerun()
 
-    # Khu vực kiểm duyệt bài đang chờ.
+    # ------------------------------------------------------------
+    # Khu vực kiểm duyệt bài đang chờ (spam / bị báo cáo nhiều lần).
+    # ------------------------------------------------------------
     pending_items = get_items(status="pending")
     st.subheader(f"Bài đăng đang chờ duyệt: {len(pending_items)}")
 
@@ -77,13 +100,21 @@ def show_admin_page():
 
     for item in pending_items:
         item_id = item[0]
-        with st.expander(f"{item[2]} — ID: {item_id}"):
+        report_count = item[12] or 0
+        title = f"{item[2]} — ID: {item_id}"
+        if report_count:
+            title += f" — 🚩 {report_count} báo cáo"
+
+        with st.expander(title):
             st.write("**Loại bài đăng:**", item[1])
             st.write("**Mô tả:**", item[3])
             st.write("**Địa điểm:**", item[4])
             st.write("**Ngày:**", item[5])
             st.write("**Liên hệ:**", item[6])
-            st.write("**Trường:**", item[9])
+            st.write("**Trường:**", _school_name(item[9]))
+            if item[11]:
+                st.warning(f"Lý do chờ duyệt: {item[11]}")
+            _show_reports(item_id)
 
             image_path = item[7]
             if image_path:
@@ -96,7 +127,8 @@ def show_admin_page():
             approve_col, reject_col = st.columns(2)
             with approve_col:
                 if st.button("✅ Duyệt bài", key=f"approve_{item_id}"):
-                    update_item_status(item_id, "approved")
+                    # Duyệt bài và xóa luôn các báo cáo cũ của bài này.
+                    dismiss_reports(item_id)
                     st.success("Đã duyệt bài!")
                     st.rerun()
             with reject_col:
@@ -109,7 +141,45 @@ def show_admin_page():
                     st.warning("Đã từ chối bài!")
                     st.rerun()
 
+    # ------------------------------------------------------------
+    # Khu vực bài bị báo cáo nhưng chưa bị ẩn (chưa đủ số lần báo cáo).
+    # ------------------------------------------------------------
+    st.divider()
+    reported_items = get_reported_items(status="approved")
+    st.subheader(f"Bài bị báo cáo vi phạm (đang hiển thị): {len(reported_items)}")
+
+    if not reported_items:
+        st.success("Không có bài đăng nào bị báo cáo.")
+
+    for item in reported_items:
+        item_id = item[0]
+        with st.expander(f"{item[2]} — ID: {item_id} — 🚩 {item[12]} báo cáo"):
+            st.write("**Loại bài đăng:**", item[1])
+            st.write("**Mô tả:**", item[3])
+            st.write("**Địa điểm:**", item[4])
+            st.write("**Liên hệ:**", item[6])
+            st.write("**Trường:**", _school_name(item[9]))
+            _show_reports(item_id)
+
+            keep_col, remove_col = st.columns(2)
+            with keep_col:
+                if st.button("✅ Bỏ qua báo cáo", key=f"dismiss_{item_id}"):
+                    dismiss_reports(item_id)
+                    st.success("Đã bỏ qua báo cáo, bài vẫn hiển thị.")
+                    st.rerun()
+            with remove_col:
+                if st.button("❌ Từ chối bài", key=f"reject_reported_{item_id}"):
+                    update_item_status(
+                        item_id,
+                        "rejected",
+                        "Bài đăng bị báo cáo vi phạm."
+                    )
+                    st.warning("Đã từ chối bài!")
+                    st.rerun()
+
+    # ------------------------------------------------------------
     # Khu vực quản lý tất cả bài đăng, bao gồm đã duyệt và bị từ chối.
+    # ------------------------------------------------------------
     st.divider()
     all_items = get_items(status=None)
     st.subheader(f"Quản lý tất cả bài đăng: {len(all_items)}")
@@ -139,7 +209,7 @@ def show_admin_page():
             st.write("**Địa điểm:**", item[4])
             st.write("**Ngày:**", item[5])
             st.write("**Liên hệ:**", item[6])
-            st.write("**Trường:**", item[9])
+            st.write("**Trường:**", _school_name(item[9]))
 
             confirm = st.checkbox(
                 f"Tôi xác nhận muốn xóa bài đăng ID {item_id}",
