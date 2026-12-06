@@ -278,80 +278,63 @@ if page == "Trang chủ":
 elif page == "Báo mất đồ":
 
     st.title("📝 Báo mất đồ")
-
     st.write("Điền thông tin bên dưới để đăng tin tìm đồ thất lạc.")
 
     with st.form("lost_form"):
-                school = st.selectbox(
+        school = st.selectbox(
             "Trường học *",
-            [
-                "HCMUS",
-                "HCMUT",
-                "UIT",
-                "UEH",
-                "HCMUE",
-                "Khác"
-            ],
+            ["HCMUS", "HCMUT", "UIT", "UEH", "HCMUE", "Khác"],
             key="lost_school"
         )
-
         item_name = st.text_input("Tên đồ vật *")
-
         description = st.text_area(
             "Mô tả đặc điểm đồ vật *",
             placeholder="Ví dụ: Bình nước màu trắng, có hình dán..."
         )
-
         location = st.text_input(
             "Địa điểm bị mất *",
             placeholder="Ví dụ: Thư viện, phòng học A..."
         )
-
         item_date = st.date_input(
             "Ngày bị mất",
             value=date.today(),
             max_value=date.today()
         )
-
         contact = st.text_input(
             "Thông tin liên hệ *",
             placeholder="Email hoặc số điện thoại"
         )
-
         uploaded_file = st.file_uploader(
             "Tải ảnh đồ vật",
-            type=["png", "jpg", "jpeg", "webp"]
+            type=["png", "jpg", "jpeg", "webp"],
+            key="lost_image"
         )
-
         submitted = st.form_submit_button("Đăng tin mất đồ")
 
-        if submitted:
+    if submitted:
+        if not all([item_name.strip(), description.strip(), location.strip(), contact.strip()]):
+            st.error("Vui lòng điền đầy đủ các thông tin bắt buộc!")
+        else:
+            try:
+                result = save_item(
+                    "Mất đồ",
+                    item_name,
+                    description,
+                    location,
+                    item_date,
+                    contact,
+                    uploaded_file,
+                    school
+                )
+                st.success("Đã gửi tin đăng thành công!")
+                if result["status"] == "pending":
+                    st.info("Tin đăng đang chờ Admin kiểm duyệt.")
+                else:
+                    st.success("Tin đăng đã được duyệt và hiển thị.")
+                st.rerun()
+            except Exception as error:
+                st.error(f"Không thể đăng tin: {error}")
 
-            if not item_name or not description or not location or not contact:
-                st.error("Vui lòng điền đầy đủ các thông tin bắt buộc!")
-
-            else:
-                try:
-                    
-result = save_item(
-    "Mất đồ",
-    item_name,
-    description,
-    location,
-    item_date,
-    contact,
-    uploaded_file,
-    school
-)
-
-st.success("Đã gửi tin đăng thành công!")
-
-if result["status"] == "pending":
-    st.info("Tin đăng đang chờ Admin kiểm duyệt.")
-else:
-    st.success("Tin đăng đã được duyệt và hiển thị.")
-
-st.rerun()
 
 # ==============================
 # 9. FOUND ITEM FORM
@@ -360,76 +343,62 @@ st.rerun()
 elif page == "Báo nhặt được":
 
     st.title("📦 Báo nhặt được đồ")
-
     st.write("Hãy chia sẻ thông tin món đồ bạn đã nhặt được.")
 
     with st.form("found_form"):
-                school = st.selectbox(
+        school = st.selectbox(
             "Trường học *",
-            [
-                "HCMUS",
-                "HCMUT",
-                "UIT",
-                "UEH",
-                "HCMUE",
-                "Khác"
-            ],
+            ["HCMUS", "HCMUT", "UIT", "UEH", "HCMUE", "Khác"],
             key="found_school"
         )
-
         item_name = st.text_input("Tên đồ vật *")
-
         description = st.text_area(
             "Mô tả đặc điểm đồ vật *",
             placeholder="Ví dụ: Ví màu đen, có khóa kéo..."
         )
-
         location = st.text_input(
             "Địa điểm nhặt được *",
             placeholder="Ví dụ: Căn tin, sân trường..."
         )
-
         item_date = st.date_input(
             "Ngày nhặt được",
             value=date.today(),
             max_value=date.today()
         )
-
         contact = st.text_input(
             "Thông tin liên hệ *",
             placeholder="Email hoặc số điện thoại"
         )
-
         uploaded_file = st.file_uploader(
             "Tải ảnh đồ vật",
-            type=["png", "jpg", "jpeg", "webp"]
+            type=["png", "jpg", "jpeg", "webp"],
+            key="found_image"
         )
-
         submitted = st.form_submit_button("Đăng tin nhặt được")
 
-        if submitted:
-
-            if not item_name or not description or not location or not contact:
-                st.error("Vui lòng điền đầy đủ các thông tin bắt buộc!")
-
-            else:
-                try:
-                    result = save_item(
-                        "Nhặt được",
-                        item_name,
-                        description,
-                        location,
-                        item_date,
-                        contact,
-                        uploaded_file,
-                        school
-                    )
-                    st.success("Đã gửi tin đăng thành công!")
-                    if result["status"] == "pending":
-                        st.info("Tin đăng đang chờ Admin kiểm duyệt.")
-                    else:
-                        st.success("Tin đăng đã được duyệt và hiển thị.")
-                    st.rerun()
+    if submitted:
+        if not all([item_name.strip(), description.strip(), location.strip(), contact.strip()]):
+            st.error("Vui lòng điền đầy đủ các thông tin bắt buộc!")
+        else:
+            try:
+                result = save_item(
+                    "Nhặt được",
+                    item_name,
+                    description,
+                    location,
+                    item_date,
+                    contact,
+                    uploaded_file,
+                    school
+                )
+                st.success("Đã gửi tin đăng thành công!")
+                if result["status"] == "pending":
+                    st.info("Tin đăng đang chờ Admin kiểm duyệt.")
+                else:
+                    st.success("Tin đăng đã được duyệt và hiển thị.")
+                st.rerun()
+            except Exception as error:
+                st.error(f"Không thể đăng tin: {error}")
 
 
 # ==============================
@@ -583,7 +552,7 @@ elif page == "AI Matching":
             except Exception as error:
                 st.error(f"Không thể thực hiện AI Matching: {error}")
 elif page == "Admin":
-show_admin_page()
+    show_admin_page()
 
 
 # 12. FOOTER
