@@ -25,11 +25,12 @@ class DatabaseTests(unittest.TestCase):
         self.temp_dir.cleanup()
 
     def add_sample(self, item_type="Mất đồ", name="Bình nước",
-                   description="Bình màu xanh", location="Thư viện"):
-        return database.add_item(
-            item_type, name, description, location,
-            date(2026, 12, 1), "student@example.com"
-        )
+               description="Bình màu xanh", location="Thư viện"):
+    return database.add_item(
+        item_type, name, description, location,
+        date(2026, 12, 1), "student@example.com",
+        status="approved"
+    )
 
     def test_create_table_and_add_item(self):
         item_id = self.add_sample()
