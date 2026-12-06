@@ -103,6 +103,7 @@ def create_table():
             "moderation_reason": "TEXT DEFAULT ''",
             "report_count": "INTEGER DEFAULT 0",
             "owner_token_hash": "TEXT NOT NULL DEFAULT ''",
+            "item_status": "TEXT DEFAULT 'Chưa tìm thấy'",
         }
         for column, definition in new_columns.items():
             if column not in columns:
@@ -569,3 +570,19 @@ if __name__ == "__main__":
     create_table()
 
     print("Database đã sẵn sàng:", DB_NAME)
+def update_item_status_by_owner(item_id, owner_token, item_status):
+    if item_status not in ["Chưa tìm thấy", "Đã tìm thấy"]:
+        return False
+
+    token_hash = _hash_owner_token(owner_token)
+
+    with db_connection() as conn:
+        cursor = conn.execute(
+            """
+            UPDATE items
+            SET item_status = ?
+            WHERE id = ? AND owner_token_hash = ?
+            """,
+            (item_status, item_id, token_hash)
+        )
+        return cursor.rowcount > 0
