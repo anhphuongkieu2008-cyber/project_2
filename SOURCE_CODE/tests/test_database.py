@@ -86,5 +86,37 @@ class DatabaseTests(unittest.TestCase):
             )
 
 
+    def test_owner_can_edit_and_delete_only_with_correct_management_code(self):
+        import hashlib
+
+        management_code = "test-owner-secret"
+        token_hash = hashlib.sha256(management_code.encode("utf-8")).hexdigest()
+        item_id = database.add_item(
+            "Mất đồ", "Ví", "Ví màu nâu", "Thư viện",
+            date(2026, 12, 1), "owner@example.com",
+            status="approved",
+            owner_token_hash=token_hash
+        )
+
+        self.assertTrue(database.verify_item_owner(item_id, management_code))
+        self.assertFalse(database.verify_item_owner(item_id, "wrong-code"))
+        self.assertFalse(database.delete_item_by_owner(item_id, "wrong-code"))
+
+        self.assertTrue(database.update_item_by_owner(
+            item_id, management_code,
+            item_name="Ví da",
+            description="Ví da màu nâu",
+            location="Phòng học",
+            item_date=date(2026, 12, 2),
+            contact="owner@example.com"
+        ))
+        updated = database.get_item_by_id(item_id)
+        self.assertEqual(updated[2], "Ví da")
+        self.assertEqual(updated[10], "pending")
+
+        self.assertTrue(database.delete_item_by_owner(item_id, management_code))
+        self.assertIsNone(database.get_item_by_id(item_id))
+
+
 if __name__ == "__main__":
     unittest.main()
