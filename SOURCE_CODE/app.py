@@ -6,7 +6,8 @@ from datetime import datetime, date
 
 from database import (create_table, add_item, get_items, search_items,
                       get_item_by_id, verify_item_owner,
-                      update_item_by_owner, delete_item_by_owner)
+                      update_item_by_owner, delete_item_by_owner,
+                      report_item, count_recent_posts, SCHOOLS)
 from image_upload import save_uploaded_image
 from ai_model import get_image_embedding
 from matching import find_matches
@@ -22,6 +23,22 @@ st.set_page_config(
     page_icon="🔍",
     layout="wide"
 )
+
+# Chống spam: một người đăng quá số bài này trong khoảng thời gian này
+# thì bài mới phải chờ Admin duyệt.
+SPAM_MAX_POSTS = 3
+SPAM_WINDOW_MINUTES = 10
+
+REPORT_REASONS = [
+    "Spam / quảng cáo",
+    "Lừa đảo",
+    "Thông tin sai sự thật",
+    "Nội dung không phù hợp",
+    "Lý do khác",
+]
+
+ALL_SCHOOLS = "ALL"
+SCHOOL_CODES = list(SCHOOLS.keys())
 
 # ==============================
 # 2. DATABASE
@@ -78,6 +95,15 @@ def save_item(item_type, item_name, description,
 
     status = moderation_result["status"]
     moderation_reason = moderation_result["reason"]
+
+    # Chống spam: đăng quá nhiều bài trong thời gian ngắn thì chờ Admin duyệt
+    if status == "approved" and count_recent_posts(
+        contact, SPAM_WINDOW_MINUTES
+    ) >= SPAM_MAX_POSTS:
+        status = "pending"
+        moderation_reason = (
+            "Đăng nhiều bài trong thời gian ngắn, chờ Admin kiểm tra."
+        )
 
     image_path = ""
     management_code = secrets.token_urlsafe(18)
@@ -161,31 +187,31 @@ div.stButton > button:hover {
 st.sidebar.title("🔍 LOSTMATCH AI")
 st.sidebar.caption("Campus Lost & Found System")
 
-# Chọn trường đại học
-st.sidebar.subheader("🏫 Trường học")
+# Chọn khu vực trường: các tin được phân loại theo trường
+st.sidebar.subheader("🏫 Khu vực trường")
 
-SCHOOL_OPTIONS = [
-    "Đại học Khoa học Tự nhiên - ĐHQG TP.HCM",
-    "Đại học Bách khoa - ĐHQG TP.HCM",
-    "Đại học Công nghệ Thông tin - ĐHQG TP.HCM",
-    "Đại học Kinh tế TP.HCM",
-    "Đại học Sư phạm TP.HCM",
-    "Đại học khác"
-]
+
+def _school_label(code):
+    if code == ALL_SCHOOLS:
+        return "Tất cả các trường"
+    return SCHOOLS.get(code, code)
+
 
 selected_school = st.sidebar.selectbox(
-    "Bạn đang học tại trường:",
-    SCHOOL_OPTIONS,
+    "Xem tin theo trường:",
+    [ALL_SCHOOLS] + SCHOOL_CODES,
+    format_func=_school_label,
     key="selected_school"
 )
 
-if selected_school == "Đại học khác":
-    school_name = st.sidebar.text_input(
-        "Nhập tên trường:",
-        key="custom_school"
-    ).strip()
-else:
-    school_name = selected_school
+# None = không lọc theo trường
+school_filter = None if selected_school == ALL_SCHOOLS else selected_school
+
+
+def _school_default_index():
+    """Form đăng tin mặc định chọn đúng trường đang xem ở sidebar."""
+    return SCHOOL_CODES.index(school_filter) if school_filter in SCHOOLS else 0
+
 
 st.sidebar.divider()
 
@@ -268,7 +294,9 @@ if page == "Trang chủ":
 
     st.divider()
 
-    all_items = get_items()
+    st.caption(f"Khu vực đang xem: {_school_label(selected_school)}")
+
+    all_items = get_items(school=school_filter)
 
     lost_count = sum(1 for item in all_items if item[1] == "Mất đồ")
     found_count = sum(1 for item in all_items if item[1] == "Nhặt được")
@@ -292,7 +320,9 @@ elif page == "Báo mất đồ":
     with st.form("lost_form"):
         school = st.selectbox(
             "Trường học *",
-            ["HCMUS", "HCMUT", "UIT", "UEH", "HCMUE", "Khác"],
+            SCHOOL_CODES,
+            index=_school_default_index(),
+            format_func=_school_label,
             key="lost_school"
         )
         item_name = st.text_input("Tên đồ vật *")
@@ -358,7 +388,9 @@ elif page == "Báo nhặt được":
     with st.form("found_form"):
         school = st.selectbox(
             "Trường học *",
-            ["HCMUS", "HCMUT", "UIT", "UEH", "HCMUE", "Khác"],
+            SCHOOL_CODES,
+            index=_school_default_index(),
+            format_func=_school_label,
             key="found_school"
         )
         item_name = st.text_input("Tên đồ vật *")
@@ -419,6 +451,8 @@ elif page == "Báo nhặt được":
 elif page == "Tìm đồ thất lạc":
 
     st.title("🔎 Danh sách đồ thất lạc")
+    st.caption(f"Khu vực đang xem: {_school_label(selected_school)} "
+               "(đổi ở menu bên trái)")
 
     search = st.text_input(
         "Tìm kiếm đồ vật",
@@ -430,9 +464,9 @@ elif page == "Tìm đồ thất lạc":
         ["Tất cả", "Mất đồ", "Nhặt được"]
     )
 
-    # Dùng search_items() từ database.py để tìm kiếm tiếng Việt
+    # Dùng search_items() từ database.py: tìm tiếng Việt + lọc theo trường
     item_type = None if filter_type == "Tất cả" else filter_type
-    items = search_items(search, item_type)
+    items = search_items(search, item_type, school_filter)
 
     if not items:
         st.warning("Chưa tìm thấy tin đăng phù hợp.")
@@ -458,10 +492,46 @@ elif page == "Tìm đồ thất lạc":
                     else:
                         st.success("🟢 Nhặt được")
 
+                    st.write("**Trường:**", _school_label(item[9]) if item[9] else "Chưa rõ")
                     st.write("**Mô tả:**", item[3])
                     st.write("**Địa điểm:**", item[4])
                     st.write("**Ngày:**", item[5])
                     st.write("**Liên hệ:**", item[6])
+
+                    # Báo cáo vi phạm
+                    with st.expander("🚩 Báo cáo vi phạm"):
+                        report_reason = st.selectbox(
+                            "Lý do báo cáo",
+                            REPORT_REASONS,
+                            key=f"report_reason_{item[0]}"
+                        )
+                        report_detail = st.text_input(
+                            "Chi tiết thêm (không bắt buộc)",
+                            key=f"report_detail_{item[0]}"
+                        )
+                        if st.button("Gửi báo cáo", key=f"report_btn_{item[0]}"):
+                            reported_ids = st.session_state.setdefault(
+                                "reported_ids", set()
+                            )
+                            if item[0] in reported_ids:
+                                st.info("Bạn đã báo cáo bài đăng này rồi.")
+                            else:
+                                reason_text = report_reason
+                                if report_detail.strip():
+                                    reason_text += f": {report_detail.strip()}"
+                                report_result = report_item(item[0], reason_text)
+                                reported_ids.add(item[0])
+                                if report_result is None:
+                                    st.error("Không tìm thấy bài đăng này.")
+                                elif report_result["hidden"]:
+                                    st.success(
+                                        "Cảm ơn bạn! Bài đăng đã bị ẩn để "
+                                        "Admin kiểm tra."
+                                    )
+                                else:
+                                    st.success(
+                                        "Cảm ơn bạn! Báo cáo đã được gửi tới Admin."
+                                    )
 
 
 
@@ -561,8 +631,10 @@ elif page == "AI Matching":
         "Chọn một tin báo mất hoặc báo nhặt được. "
         "Hệ thống sẽ tìm các tin thuộc nhóm đối lập có khả năng trùng khớp."
     )
+    st.caption(f"Khu vực đang xem: {_school_label(selected_school)}")
 
-    all_items = get_items()
+    # Chỉ đối chiếu các tin trong cùng khu vực trường đang chọn
+    all_items = get_items(school=school_filter)
     lost_items = [item for item in all_items if item[1] == "Mất đồ"]
     found_items = [item for item in all_items if item[1] == "Nhặt được"]
 
