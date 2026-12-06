@@ -77,26 +77,28 @@ def create_table():
     )
 """)
 
+
 # Kiểm tra và bổ sung các cột nếu database đã tồn tại
-columns = [
-    row[1]
-    for row in conn.execute(
-        "PRAGMA table_info(items)"
-    ).fetchall()
-]
+with db_connection() as conn:
+    columns = [
+        row[1]
+        for row in conn.execute(
+            "PRAGMA table_info(items)"
+        ).fetchall()
+    ]
 
-new_columns = {
-    "school": "TEXT NOT NULL DEFAULT ''",
-    "status": "TEXT NOT NULL DEFAULT 'pending'",
-    "moderation_reason": "TEXT DEFAULT ''",
-    "report_count": "INTEGER DEFAULT 0"
-}
+    new_columns = {
+        "school": "TEXT NOT NULL DEFAULT ''",
+        "status": "TEXT NOT NULL DEFAULT 'pending'",
+        "moderation_reason": "TEXT DEFAULT ''",
+        "report_count": "INTEGER DEFAULT 0"
+    }
 
-for column, definition in new_columns.items():
-    if column not in columns:
-        conn.execute(
-            f"ALTER TABLE items ADD COLUMN {column} {definition}"
-        )
+    for column, definition in new_columns.items():
+        if column not in columns:
+            conn.execute(
+                f"ALTER TABLE items ADD COLUMN {column} {definition}"
+            )
 
 # =====================================
 # 4. ADD NEW ITEM
