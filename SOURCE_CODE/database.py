@@ -56,47 +56,42 @@ def db_connection():
 # =====================================
 
 def create_table():
-
+    """Tạo bảng items và tự bổ sung các cột mới cho database cũ."""
     with db_connection() as conn:
-
         conn.execute("""
-    CREATE TABLE IF NOT EXISTS items (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        item_type TEXT,
-        item_name TEXT,
-        description TEXT,
-        location TEXT,
-        item_date TEXT,
-        contact TEXT,
-        image_path TEXT,
-        created_at TEXT,
-        school TEXT NOT NULL DEFAULT '',
-        status TEXT NOT NULL DEFAULT 'pending',
-        moderation_reason TEXT DEFAULT '',
-        report_count INTEGER DEFAULT 0
-    )
-""")
+            CREATE TABLE IF NOT EXISTS items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                item_type TEXT,
+                item_name TEXT,
+                description TEXT,
+                location TEXT,
+                item_date TEXT,
+                contact TEXT,
+                image_path TEXT,
+                created_at TEXT,
+                school TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'pending',
+                moderation_reason TEXT DEFAULT '',
+                report_count INTEGER DEFAULT 0
+            )
+        """)
 
-# Kiểm tra và bổ sung các cột nếu database đã tồn tại
-columns = [
-    row[1]
-    for row in conn.execute(
-        "PRAGMA table_info(items)"
-    ).fetchall()
-]
+        columns = {
+            row[1]
+            for row in conn.execute("PRAGMA table_info(items)").fetchall()
+        }
+        new_columns = {
+            "school": "TEXT NOT NULL DEFAULT ''",
+            "status": "TEXT NOT NULL DEFAULT 'pending'",
+            "moderation_reason": "TEXT DEFAULT ''",
+            "report_count": "INTEGER DEFAULT 0",
+        }
+        for column, definition in new_columns.items():
+            if column not in columns:
+                conn.execute(
+                    f"ALTER TABLE items ADD COLUMN {column} {definition}"
+                )
 
-new_columns = {
-    "school": "TEXT NOT NULL DEFAULT ''",
-    "status": "TEXT NOT NULL DEFAULT 'pending'",
-    "moderation_reason": "TEXT DEFAULT ''",
-    "report_count": "INTEGER DEFAULT 0"
-}
-
-for column, definition in new_columns.items():
-    if column not in columns:
-        conn.execute(
-            f"ALTER TABLE items ADD COLUMN {column} {definition}"
-        )
 
 # =====================================
 # 4. ADD NEW ITEM
@@ -355,27 +350,23 @@ def delete_item(item_id):
 
         return cursor.rowcount > 0
 
-        
+
+
 def update_item_status(item_id, status, moderation_reason=""):
-
+    """Cập nhật trạng thái kiểm duyệt của một bài đăng."""
     valid_statuses = ("pending", "approved", "rejected")
-
     if status not in valid_statuses:
         raise ValueError("Trạng thái không hợp lệ.")
 
     with db_connection() as conn:
-
-        cursor = conn.execute("""
+        cursor = conn.execute(
+            """
             UPDATE items
-            SET status = ?,
-                moderation_reason = ?
+            SET status = ?, moderation_reason = ?
             WHERE id = ?
-        """, (
-            status,
-            moderation_reason,
-            item_id
-        ))
-
+            """,
+            (status, moderation_reason, item_id)
+        )
         return cursor.rowcount > 0
 
 
