@@ -325,6 +325,7 @@ elif page == "Báo mất đồ":
 
         submitted = st.form_submit_button("Đăng tin mất đồ")
 
+        
         if submitted:
 
             if not item_name or not description or not location or not contact:
@@ -332,17 +333,16 @@ elif page == "Báo mất đồ":
 
             else:
                 try:
-                    
-result = save_item(
-    "Mất đồ",
-    item_name,
-    description,
-    location,
-    item_date,
-    contact,
-    uploaded_file,
-    school
-)
+                    result = save_item(
+                        "Mất đồ",
+                        item_name,
+                        description,
+                        location,
+                        item_date,
+                        contact,
+                        uploaded_file,
+                        school
+                    )
 
 st.success("Đã gửi tin đăng thành công!")
 
