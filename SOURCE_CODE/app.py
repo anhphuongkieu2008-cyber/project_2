@@ -564,18 +564,18 @@ elif page == "Quản lý bài đăng của tôi":
         if owned_item:
             st.divider()
             st.subheader(f"Đang quản lý: {owned_item[2]} (ID: {owned_id})")
-                status = st.selectbox(
-    "Tình trạng tìm kiếm:",
-    ["Chưa tìm thấy", "Đã tìm thấy"],
-    index=0 if owned_item[15] == "Chưa tìm thấy" else 1
-)
+            status = st.selectbox(
+                "Tình trạng tìm kiếm:",
+                ["Chưa tìm thấy", "Đã tìm thấy"],
+                index=0 if owned_item[14] == "Chưa tìm thấy" else 1
+            )
 
-if st.button("Cập nhật tình trạng"):
-    if update_item_status_by_owner(
-        owned_id, owned_code, status
-    ):
-        st.success("Cập nhật thành công!")
-        st.rerun()
+            if st.button("Cập nhật tình trạng"):
+                if update_item_status_by_owner(
+                    owned_id, owned_code, status
+                ):
+                    st.success("Cập nhật thành công!")
+                    st.rerun()
             with st.form("edit_owned_post"):
                 edited_name = st.text_input("Tên đồ vật", value=owned_item[2])
                 edited_description = st.text_area("Mô tả", value=owned_item[3])
