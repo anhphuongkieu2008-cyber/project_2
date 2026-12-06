@@ -497,6 +497,7 @@ elif page == "Tìm đồ thất lạc":
                     st.write("**Địa điểm:**", item[4])
                     st.write("**Ngày:**", item[5])
                     st.write("**Liên hệ:**", item[6])
+                    st.write("**Tình trạng:**", item[14] or "Chưa tìm thấy")
 
                     # Báo cáo vi phạm
                     with st.expander("🚩 Báo cáo vi phạm"):
