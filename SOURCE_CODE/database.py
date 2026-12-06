@@ -559,17 +559,6 @@ def count_recent_posts(contact, minutes=10):
             (str(contact or "").strip().lower(), cutoff)
         ).fetchone()
         return row[0]
-
-
-# =====================================
-# 13. RUN DATABASE INITIALIZATION
-# =====================================
-
-if __name__ == "__main__":
-
-    create_table()
-
-    print("Database đã sẵn sàng:", DB_NAME)
 def update_item_status_by_owner(item_id, owner_token, item_status):
     if item_status not in ["Chưa tìm thấy", "Đã tìm thấy"]:
         return False
@@ -586,3 +575,14 @@ def update_item_status_by_owner(item_id, owner_token, item_status):
             (item_status, item_id, token_hash)
         )
         return cursor.rowcount > 0
+
+# =====================================
+# 13. RUN DATABASE INITIALIZATION
+# =====================================
+
+if __name__ == "__main__":
+
+    create_table()
+
+    print("Database đã sẵn sàng:", DB_NAME)
+
