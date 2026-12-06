@@ -13,6 +13,8 @@ Chuc nang:
 
 import sqlite3
 import unicodedata
+import hashlib
+import hmac
 from datetime import datetime
 from contextlib import contextmanager
 
@@ -72,7 +74,8 @@ def create_table():
                 school TEXT NOT NULL DEFAULT '',
                 status TEXT NOT NULL DEFAULT 'pending',
                 moderation_reason TEXT DEFAULT '',
-                report_count INTEGER DEFAULT 0
+                report_count INTEGER DEFAULT 0,
+                owner_token_hash TEXT NOT NULL DEFAULT ''
             )
         """)
 
@@ -85,6 +88,7 @@ def create_table():
             "status": "TEXT NOT NULL DEFAULT 'pending'",
             "moderation_reason": "TEXT DEFAULT ''",
             "report_count": "INTEGER DEFAULT 0",
+            "owner_token_hash": "TEXT NOT NULL DEFAULT ''",
         }
         for column, definition in new_columns.items():
             if column not in columns:
@@ -101,7 +105,7 @@ def create_table():
 def add_item(item_type, item_name, description,
              location, item_date, contact,
              image_path="", school="",
-             status="pending", moderation_reason=""):
+             status="pending", moderation_reason="", owner_token_hash=""):
 
     if item_type not in VALID_ITEM_TYPES:
         raise ValueError(
@@ -138,9 +142,10 @@ def add_item(item_type, item_name, description,
                 created_at,
                 school,
                 status,
-                moderation_reason
+                moderation_reason,
+                owner_token_hash
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             item_type,
             item_name.strip(),
@@ -152,7 +157,8 @@ def add_item(item_type, item_name, description,
             datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             str(school or "").strip(),
             status,
-            moderation_reason
+            moderation_reason,
+            owner_token_hash
         ))
 
         return cursor.lastrowid
@@ -366,6 +372,59 @@ def update_item_status(item_id, status, moderation_reason=""):
             WHERE id = ?
             """,
             (status, moderation_reason, item_id)
+        )
+        return cursor.rowcount > 0
+
+
+# =====================================
+# 9. OWNER-ONLY POST MANAGEMENT
+# =====================================
+
+def _hash_owner_token(owner_token):
+    return hashlib.sha256(str(owner_token).encode("utf-8")).hexdigest()
+
+
+def verify_item_owner(item_id, owner_token):
+    """Xác thực mã quản lý riêng của chủ bài đăng."""
+    if not owner_token:
+        return False
+    item = get_item_by_id(item_id)
+    if not item or len(item) <= 13 or not item[13]:
+        return False
+    supplied_hash = _hash_owner_token(owner_token)
+    return hmac.compare_digest(str(item[13]), supplied_hash)
+
+
+def update_item_by_owner(item_id, owner_token, *, item_name,
+                         description, location, item_date, contact):
+    """Chỉ cập nhật bài đăng nếu mã quản lý khớp; nội dung sửa chờ Admin duyệt."""
+    if not owner_token:
+        return False
+    token_hash = _hash_owner_token(owner_token)
+    with db_connection() as conn:
+        cursor = conn.execute(
+            """
+            UPDATE items
+            SET item_name = ?, description = ?, location = ?,
+                item_date = ?, contact = ?, status = 'pending',
+                moderation_reason = 'Bài đăng đã chỉnh sửa, chờ Admin duyệt.'
+            WHERE id = ? AND owner_token_hash = ?
+            """,
+            (item_name.strip(), description.strip(), location.strip(),
+             str(item_date), contact.strip(), item_id, token_hash)
+        )
+        return cursor.rowcount > 0
+
+
+def delete_item_by_owner(item_id, owner_token):
+    """Chỉ xóa bài đăng nếu mã quản lý khớp với chủ bài đăng."""
+    if not owner_token:
+        return False
+    token_hash = _hash_owner_token(owner_token)
+    with db_connection() as conn:
+        cursor = conn.execute(
+            "DELETE FROM items WHERE id = ? AND owner_token_hash = ?",
+            (item_id, token_hash)
         )
         return cursor.rowcount > 0
 
