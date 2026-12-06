@@ -332,29 +332,26 @@ elif page == "Báo mất đồ":
 
             else:
                 try:
-                    item_id = save_item(
-                              "Mất đồ",
-                               item_name,
-                               description,
-                               location,
-                               item_date,
-                               contact,
-                               uploaded_file,
-                               school
+                    
+result = save_item(
+    "Mất đồ",
+    item_name,
+    description,
+    location,
+    item_date,
+    contact,
+    uploaded_file,
+    school
 )
 
 st.success("Đã gửi tin đăng thành công!")
 
-st.info(
-    "Tin đăng đang chờ Admin kiểm duyệt."
-    if check_text(item_name, description)["status"] == "pending"
-    else "Tin đăng đã được duyệt và hiển thị."
-)
+if result["status"] == "pending":
+    st.info("Tin đăng đang chờ Admin kiểm duyệt.")
+else:
+    st.success("Tin đăng đã được duyệt và hiển thị.")
 
 st.rerun()
-                except (ValueError, OSError) as error:
-                    st.error(f"Không thể lưu tin đăng hoặc hình ảnh: {error}")
-
 
 # ==============================
 # 9. FOUND ITEM FORM
@@ -417,20 +414,22 @@ elif page == "Báo nhặt được":
 
             else:
                 try:
-                    save_item(
-                    "Nhặt được",
-                     item_name,
-                     description,
-                     location,
-                     item_date,
-                     contact,
-                     uploaded_file,
-                     school
-)
-                    st.success("Đăng tin nhặt được thành công!")
+                    result = save_item(
+                        "Nhặt được",
+                        item_name,
+                        description,
+                        location,
+                        item_date,
+                        contact,
+                        uploaded_file,
+                        school
+                    )
+                    st.success("Đã gửi tin đăng thành công!")
+                    if result["status"] == "pending":
+                        st.info("Tin đăng đang chờ Admin kiểm duyệt.")
+                    else:
+                        st.success("Tin đăng đã được duyệt và hiển thị.")
                     st.rerun()
-                except (ValueError, OSError) as error:
-                    st.error(f"Không thể lưu tin đăng hoặc hình ảnh: {error}")
 
 
 # ==============================
