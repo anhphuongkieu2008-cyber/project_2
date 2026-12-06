@@ -1,8 +1,12 @@
 import streamlit as st
 import os
+import hashlib
+import secrets
 from datetime import datetime, date
 
-from database import create_table, add_item, get_items, search_items
+from database import (create_table, add_item, get_items, search_items,
+                      get_item_by_id, verify_item_owner,
+                      update_item_by_owner, delete_item_by_owner)
 from image_upload import save_uploaded_image
 from ai_model import get_image_embedding
 from matching import find_matches
@@ -76,6 +80,8 @@ def save_item(item_type, item_name, description,
     moderation_reason = moderation_result["reason"]
 
     image_path = ""
+    management_code = secrets.token_urlsafe(18)
+    owner_token_hash = hashlib.sha256(management_code.encode("utf-8")).hexdigest()
 
     if uploaded_file is not None:
         image_info = save_uploaded_image(
@@ -95,13 +101,15 @@ def save_item(item_type, item_name, description,
             image_path,
             school,
             status,
-            moderation_reason
+            moderation_reason,
+            owner_token_hash
         )
         return {
-    "id": item_id,
-    "status": status,
-    "reason": moderation_reason
-}
+            "id": item_id,
+            "status": status,
+            "reason": moderation_reason,
+            "management_code": management_code
+        }
 
     except Exception:
         if image_path and os.path.exists(image_path):
@@ -195,7 +203,8 @@ page = st.sidebar.radio(
         "Báo mất đồ",
         "Báo nhặt được",
         "AI Matching",
-        "Admin"
+        "Admin",
+        "Quản lý bài đăng của tôi"
     ],
     key="page"
 )
@@ -326,12 +335,13 @@ elif page == "Báo mất đồ":
                     uploaded_file,
                     school
                 )
-                st.success("Đã gửi tin đăng thành công!")
+                st.success(f"Đã gửi tin đăng thành công! Mã bài đăng: {result["id"]}")
+                st.warning("Hãy lưu mã quản lý dưới đây. Mã chỉ hiển thị một lần; người có mã này có thể sửa hoặc xóa bài đăng.")
+                st.code(result["management_code"])
                 if result["status"] == "pending":
                     st.info("Tin đăng đang chờ Admin kiểm duyệt.")
                 else:
                     st.success("Tin đăng đã được duyệt và hiển thị.")
-                st.rerun()
             except Exception as error:
                 st.error(f"Không thể đăng tin: {error}")
 
@@ -451,6 +461,91 @@ elif page == "Tìm đồ thất lạc":
                     st.write("**Địa điểm:**", item[4])
                     st.write("**Ngày:**", item[5])
                     st.write("**Liên hệ:**", item[6])
+
+
+
+# ==============================
+# 10. MANAGE OWN POSTS
+# ==============================
+
+elif page == "Quản lý bài đăng của tôi":
+    st.title("📝 Quản lý bài đăng của tôi")
+    st.write("Nhập ID bài đăng và mã quản lý đã được cấp khi đăng tin.")
+
+    with st.form("load_owned_post"):
+        post_id_input = st.number_input("ID bài đăng", min_value=1, step=1)
+        owner_code_input = st.text_input("Mã quản lý", type="password")
+        load_post = st.form_submit_button("Tải bài đăng")
+
+    if load_post:
+        if verify_item_owner(int(post_id_input), owner_code_input):
+            st.session_state["owned_post_id"] = int(post_id_input)
+            st.session_state["owned_post_code"] = owner_code_input
+            st.success("Đã xác minh quyền quản lý bài đăng.")
+        else:
+            st.error("ID hoặc mã quản lý không đúng. Bạn chỉ có thể quản lý bài đăng của mình.")
+
+    owned_id = st.session_state.get("owned_post_id")
+    owned_code = st.session_state.get("owned_post_code")
+
+    if owned_id and owned_code and verify_item_owner(owned_id, owned_code):
+        owned_item = get_item_by_id(owned_id)
+        if owned_item:
+            st.divider()
+            st.subheader(f"Đang quản lý: {owned_item[2]} (ID: {owned_id})")
+            with st.form("edit_owned_post"):
+                edited_name = st.text_input("Tên đồ vật", value=owned_item[2])
+                edited_description = st.text_area("Mô tả", value=owned_item[3])
+                edited_location = st.text_input("Địa điểm", value=owned_item[4])
+                try:
+                    edited_date_default = date.fromisoformat(str(owned_item[5])[:10])
+                except (TypeError, ValueError):
+                    edited_date_default = date.today()
+                edited_date = st.date_input("Ngày đăng/mất/nhặt", value=edited_date_default)
+                edited_contact = st.text_input("Thông tin liên hệ", value=owned_item[6])
+                save_changes = st.form_submit_button("Lưu chỉnh sửa")
+
+            if save_changes:
+                if not all([edited_name.strip(), edited_description.strip(),
+                            edited_location.strip(), edited_contact.strip()]):
+                    st.error("Vui lòng không để trống các trường bắt buộc.")
+                elif update_item_by_owner(
+                    owned_id, owned_code,
+                    item_name=edited_name,
+                    description=edited_description,
+                    location=edited_location,
+                    item_date=edited_date,
+                    contact=edited_contact
+                ):
+                    st.success("Đã cập nhật bài đăng. Bài sẽ chuyển về trạng thái chờ Admin duyệt.")
+                    st.rerun()
+                else:
+                    st.error("Không thể cập nhật bài đăng. Hãy xác minh lại mã quản lý.")
+
+            st.divider()
+            st.subheader("Xóa bài đăng")
+            confirm_delete = st.checkbox(
+                "Tôi xác nhận muốn xóa vĩnh viễn bài đăng này.",
+                key=f"owner_confirm_delete_{owned_id}"
+            )
+            if st.button("🗑️ Xóa bài đăng của tôi", disabled=not confirm_delete,
+                         key=f"owner_delete_{owned_id}"):
+                image_path = owned_item[7]
+                if delete_item_by_owner(owned_id, owned_code):
+                    if image_path:
+                        images_root = os.path.realpath("images")
+                        candidate = os.path.realpath(image_path)
+                        if os.path.commonpath([images_root, candidate]) == images_root and os.path.isfile(candidate):
+                            try:
+                                os.remove(candidate)
+                            except OSError:
+                                st.warning("Bài đã xóa nhưng ảnh lưu trữ chưa xóa được.")
+                    st.session_state.pop("owned_post_id", None)
+                    st.session_state.pop("owned_post_code", None)
+                    st.success("Đã xóa bài đăng của bạn.")
+                    st.rerun()
+                else:
+                    st.error("Không thể xóa bài đăng. Mã quản lý không hợp lệ.")
 
 
 # ==============================
